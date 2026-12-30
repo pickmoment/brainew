@@ -1,0 +1,441 @@
+.celebrate section {
+  padding: 0 0 10px;
+  text-align: center;
+}
+.celebrate .line {
+  padding: 0 9px;
+}
+.celebrate .action {
+  margin: 0 auto 5px;
+}
+.celebrate .line .action {
+  margin: 0;
+}
+.revealing ~ .center,
+.revealing ~ h2 {
+  animation: unveil 0.2s var(--reveal-time) both;
+}
+@keyframes unveil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.celebrate .hint {
+  margin: 8px 12px;
+}
+.celebrate .score {
+  font-size: 42px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #342641;
+}
+.score-board {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 8px 14px;
+}
+.score-board small {
+  margin-top: 5px;
+}
+.score-board em {
+  display: inline-block;
+  font-size: 14px;
+  padding: 4px 9px;
+  margin: 2px;
+  background: #47345a;
+  color: #fffde5;
+  font-style: normal;
+  font-weight: bold;
+  border-radius: 5px;
+}
+.score-board em.special {
+  color: #742941;
+  background: #ffcd46;
+  box-shadow: 0 2px #da8041;
+}
+.podium {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  min-height: 264px;
+  padding: 15px 10px 22px;
+  overflow: hidden;
+  border-block: 3px solid #40314b;
+  background: radial-gradient(ellipse at 50% 62%, var(--sky), #24224d 78%);
+  --shine: #fffad9;
+}
+.tier1 {
+  --sky: #407d96;
+}
+.tier2 {
+  --sky: #15987f;
+  --shine: #abffbf;
+}
+.tier3 {
+  --sky: #3186f4;
+  --shine: #95faff;
+}
+.tier4 {
+  --sky: #a137ee;
+  --shine: #ffadff;
+}
+.tier5 {
+  --sky: #fe8d28;
+  --shine: #ffdf54;
+}
+.podium:before,
+.podium:after,
+.beams,
+.ribbons,
+.opening-art {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.podium:before {
+  z-index: -1;
+  background:
+    radial-gradient(2px 2px at 17% 22%, white 70%, transparent 77%) 0 0 / 83px 63px,
+    radial-gradient(2px 2px at 89% 88%, var(--shine) 60%, transparent 69%) 0 0 / 59px 79px,
+    radial-gradient(1px 1px at 50% 5%, white 60%, transparent 69%) 0 0 / 43px 39px;
+}
+.beams {
+  inset: auto;
+  top: 53%;
+  left: 50%;
+  width: 135%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  z-index: -2;
+  background: repeating-conic-gradient(#fff8c81c 0 9deg, transparent 9deg 20deg);
+  mask-image: radial-gradient(black 17%, transparent 69%);
+}
+.podium:after {
+  opacity: 0;
+  background: radial-gradient(ellipse, #fffbd2, transparent 75%);
+}
+.drop-title {
+  font-weight: bold;
+  font-size: 28px;
+  color: var(--shine);
+  text-shadow:
+    0 3px #39203c,
+    2px 0 #39203c,
+    -2px 0 #39203c,
+    0 -2px #39203c,
+    0 0 15px var(--sky);
+}
+.star-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 0 10px;
+}
+.star-line img {
+  filter: drop-shadow(0 0 5px #ffba448a);
+}
+.loot-row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  width: 100%;
+}
+.loot-card {
+  position: relative;
+  padding: 6px 2px 8px;
+  width: 130px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: linear-gradient(162deg, #fffbee, var(--tint) 70%);
+  border: 3px solid var(--accent);
+  outline: 2px solid #2e233f;
+  box-shadow:
+    0 6px 0 #271a42,
+    inset 0 0 0 2px #fffef1,
+    0 0 25px var(--accent);
+  border-radius: 9px;
+  font-size: 14px;
+}
+.loot-card img {
+  width: min(80px, 95%);
+  height: 80px;
+  filter: drop-shadow(0 4px #4725332c);
+}
+.loot-card b {
+  margin-top: 6px;
+}
+.loot-card small {
+  margin-top: 4px;
+  color: #4b3257;
+  font-weight: bold;
+}
+.loot-card:before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      117deg,
+      transparent 38%,
+      #ffffffc9 41% 47%,
+      transparent 48% 51%,
+      #ffffff9c 52% 55%,
+      transparent 57%
+    )
+    no-repeat;
+  background-size: 370% 100%;
+  background-position: 100% 0;
+  z-index: 1;
+}
+.discovery {
+  background: #e63662;
+  color: #fffbe2;
+  font-size: 12px;
+  padding: 2px 6px;
+  border: 2px solid #462446;
+  box-shadow: 0 2px #39203c;
+  position: absolute;
+  left: -3px;
+  top: -6px;
+  rotate: -7deg;
+  z-index: 2;
+  font-weight: bold;
+}
+.opening-art {
+  display: none;
+}
+.revealing .opening-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: wind-up var(--delay) linear both;
+  filter: drop-shadow(0 5px #16132e) drop-shadow(0 0 17px var(--shine));
+}
+.revealing .beams {
+  animation: ray-spin 28s linear infinite;
+}
+.revealing .loot-card {
+  animation: launch 0.46s calc(var(--delay) + var(--order) * 85ms) cubic-bezier(0.15, 0.74, 0.25, 1.35) both;
+}
+.revealing .loot-card:before {
+  animation: sheen 0.62s calc(var(--delay) + 0.28s + var(--order) * 85ms) ease-out both;
+}
+.revealing .drop-title,
+.revealing .star-line {
+  animation: stamp 0.43s var(--delay) ease-out both;
+}
+.revealing:after {
+  animation: glimmer 0.44s var(--delay) ease-out both;
+}
+.ribbons {
+  z-index: 3;
+}
+.ribbons i {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 6px;
+  height: 11px;
+  background: var(--shine);
+  animation: scatter var(--life) var(--delay) ease-out both;
+}
+.ribbons i:nth-child(4n) {
+  background: #58fcd5;
+}
+.ribbons i:nth-child(4n + 1) {
+  background: #ff8dca;
+}
+.ribbons i:nth-child(4n + 2) {
+  background: #ffd555;
+}
+.ribbons i:nth-child(3n) {
+  width: 14px;
+  height: 14px;
+  background: white;
+  clip-path: polygon(
+    40% 0,
+    60% 0,
+    60% 36%,
+    100% 36%,
+    100% 64%,
+    60% 64%,
+    60% 100%,
+    40% 100%,
+    40% 64%,
+    0 64%,
+    0 36%,
+    40% 36%
+  );
+}
+.skip-show {
+  z-index: 4;
+  position: absolute;
+  inset: 0;
+  align-items: end;
+  justify-content: end;
+  padding: 12px;
+  font-size: 13px;
+  color: #fffbd7;
+  text-shadow: 0 2px #241c42;
+}
+@keyframes scatter {
+  0% {
+    transform: translate(0, 0) scale(0.1);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  57% {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--spin));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--dx) * 1.26), calc(var(--dy) + 99px)) rotate(calc(var(--spin) * 1.8))
+      scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes stamp {
+  0% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(0.88);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes sheen {
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes wind-up {
+  0% {
+    transform: translateY(15px) scale(0.65);
+  }
+  22%,
+  45%,
+  64% {
+    transform: rotate(-8deg) scale(1.12);
+  }
+  35%,
+  56%,
+  72% {
+    transform: rotate(8deg);
+  }
+  84% {
+    transform: translateY(8px) scale(1.12, 0.8);
+  }
+  96% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-20px) scale(0.7, 1.35);
+    opacity: 0;
+  }
+}
+@keyframes ray-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes launch {
+  0% {
+    opacity: 0;
+    transform: translateY(45px) scale(0.15) rotate(-6deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes glimmer {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.67;
+  }
+}
+@media (max-width: 540px) {
+  .loot-row {
+    gap: 6px;
+  }
+  .loot-card {
+    max-width: 120px;
+    font-size: 12px;
+  }
+  .loot-card img {
+    height: 62px;
+  }
+  .loot-card small {
+    font-size: 11px;
+  }
+  .discovery {
+    font-size: 9px;
+  }
+  .score-board {
+    gap: 5px 10px;
+  }
+  .score-board em {
+    font-size: 12px;
+  }
+  .celebrate .score {
+    font-size: 32px;
+  }
+  .drop-title {
+    font-size: 23px;
+  }
+  .podium {
+    padding: 12px 6px 18px;
+    min-height: 224px;
+  }
+}
+.loot-row:has(> :nth-child(5)) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.loot-row:has(> :nth-child(5)) .loot-card {
+  width: auto;
+  max-width: none;
+}
+@media (max-width: 480px) {
+  .loot-row:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .loot-row:has(> :nth-child(4)) .loot-card {
+    width: auto;
+    max-width: none;
+    display: grid;
+    grid-template-columns: 40% minmax(0, 1fr);
+    padding: 3px;
+  }
+  .loot-row:has(> :nth-child(4)) img {
+    grid-row: span 2;
+    height: 52px;
+  }
+}

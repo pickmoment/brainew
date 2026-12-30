@@ -1,0 +1,29 @@
+@import 'pretendard/dist/web/variable/pretendardvariable.css';
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+/* The complete language subsets avoid hundreds of individual offline downloads. */
+@font-face {
+  font-family: 'Noto Sans JP Variable';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/noto-sans-jp/files/noto-sans-jp-japanese-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Noto Sans SC Variable';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/noto-sans-sc/files/noto-sans-sc-chinese-simplified-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'Noto Sans TC Variable';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/noto-sans-tc/files/noto-sans-tc-chinese-traditional-wght-normal.woff2')
+    format('woff2');
+}

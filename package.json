@@ -1,0 +1,42 @@
+{
+  "name": "brain-isles",
+  "version": "0.1.0",
+  "description": "Brain Isles · 구름섬 모험단",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && node tools/build-pwa.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "desktop": "npm run build && electron .",
+    "pack": "npm run build && node desktop/pack.mjs",
+    "test": "node --experimental-strip-types --test src/progress/*.test.ts",
+    "smoke": "node tests/smoke.mjs",
+    "test:games": "node tests/games.mjs",
+    "test:desktop": "node tests/desktop.mjs",
+    "test:effects": "node tests/effects.mjs",
+    "test:gear": "node tests/gear.mjs",
+    "test:locales": "node tests/locales.mjs",
+    "test:defense": "node tests/defense.mjs",
+    "test:maps": "node tests/maps.mjs",
+    "test:pwa": "node tests/pwa.mjs",
+    "verify": "npm test && npm run build && npm run test:games && npm run test:effects && npm run test:gear && npm run test:locales && npm run test:defense && npm run test:maps && npm run test:pwa && npm run smoke && npm run test:desktop"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/noto-sans-jp": "^6.0.1",
+    "@fontsource-variable/noto-sans-sc": "^6.0.1",
+    "@fontsource-variable/noto-sans-tc": "^6.0.1",
+    "phaser": "3.90.0",
+    "pretendard": "^1.3.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "electron": "^45.8.3",
+    "playwright": "^1.60.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  }
+}

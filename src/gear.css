@@ -1,0 +1,241 @@
+.r6 {
+  --tint: #ffd3e3;
+  --accent: #f05d8c;
+}
+.tier6 {
+  --sky: #ff206a;
+  --shine: #ffe387;
+}
+.loot-card.r6,
+.equipment.r6 {
+  background: linear-gradient(145deg, #ffcee0, #ffeac7, #cef9ff, #dbcaff);
+}
+.outfit {
+  margin: 14px 0;
+  background: #473b62;
+  color: #fff6d9;
+  border: 3px solid #352843;
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: inset 0 -4px #302740;
+}
+.outfit .action {
+  color: #382938;
+  font-size: 13px;
+  min-height: 34px;
+}
+.outfit > small {
+  color: #ffda49;
+  margin-top: 9px;
+}
+.gearbar,
+.parts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px auto 3px;
+}
+.gear-slot {
+  min-width: 0;
+  min-height: 60px;
+  background: linear-gradient(165deg, #fffcec, var(--tint));
+  border: 2px solid var(--accent);
+  color: #402f43;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.gear-slot small {
+  font-size: 11px;
+}
+.gear-slot.vacant {
+  flex-direction: column;
+  color: #d3caee;
+  border: 2px dashed #85799d;
+  background: #392e52;
+  gap: 1px;
+}
+.vacant small {
+  color: #afa4c5;
+}
+.equipment {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border: 2px solid var(--accent);
+  background: linear-gradient(135deg, var(--tint), #fffdf3);
+  border-radius: 12px;
+  padding: 15px 20px;
+  box-shadow: inset 0 -4px #50336b18;
+}
+.gear-icon {
+  filter: drop-shadow(0 4px 0 #493f5424);
+}
+.equipment > div:last-child {
+  flex: 1;
+}
+.equipment h2 {
+  font-size: 22px;
+  margin: 6px 0;
+}
+.equipment h2 small {
+  display: inline-block;
+  color: #12705c;
+}
+.equipment .meter {
+  height: 9px;
+  margin-top: 5px;
+}
+.equipment .meter i {
+  background: #6cdebd;
+  box-shadow: none;
+}
+.traits {
+  background: #fffbed;
+  border: 2px solid #d9b886;
+  padding: 12px 15px;
+  border-radius: 8px;
+}
+.stacked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.stacked .tag {
+  background: #d6f4e5;
+  color: #235957;
+}
+.talent {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  margin: 10px 0 2px;
+}
+.talent b {
+  color: #ad491e;
+}
+.build-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.storm-set {
+  background: #e1efff;
+  border: 2px solid #7a91bc;
+  border-radius: 11px;
+  margin-top: 12px;
+  color: #303b67;
+  padding: 12px;
+}
+.parts button {
+  flex-direction: column;
+  gap: 1px;
+  background: #f8fbff;
+  border: 2px solid #9bafd4;
+  border-radius: 7px;
+  padding: 3px;
+}
+.parts button.lit {
+  background: #fff09a;
+  border-color: #d7862d;
+}
+.threshold {
+  display: flex;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #5c6682;
+  margin-top: 8px;
+}
+.threshold b {
+  flex-shrink: 0;
+}
+.threshold.lit {
+  color: #0b6290;
+  font-weight: bold;
+}
+.item small {
+  text-align: center;
+}
+#island.storm .animal:after {
+  content: '';
+  position: absolute;
+  inset: -20% -18%;
+  background:
+    center left/26% auto no-repeat url(/art/bolt.png),
+    right 12%/28% auto no-repeat url(/art/bolt.png);
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px #66faff);
+  animation: storm-pulse 2s steps(6) infinite;
+}
+@keyframes storm-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+    translate: 0 -8%;
+  }
+}
+@media (max-width: 740px) {
+  .outfit {
+    padding: 9px;
+    font-size: 13px;
+  }
+  .outfit .action {
+    font-size: 11px;
+  }
+  .gearbar,
+  .parts {
+    gap: 4px;
+  }
+  .gear-slot {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 1px;
+  }
+  .gear-slot:not(.vacant) small {
+    display: none;
+  }
+  .gear-slot small {
+    font-size: 9px;
+  }
+  .gear-slot img,
+  .parts img {
+    width: 29px;
+    height: 29px;
+  }
+  .parts small {
+    font-size: 10px;
+  }
+  .build-grid {
+    display: block;
+  }
+  .equipment {
+    gap: 10px;
+    padding: 12px;
+  }
+  .equipment .sprite {
+    width: 65px;
+    height: 65px;
+  }
+  .equipment b {
+    font-size: 13px;
+  }
+  .equipment h2 {
+    font-size: 18px;
+  }
+  .threshold {
+    font-size: 12px;
+  }
+  .stacked .tag {
+    font-size: 11px;
+    min-height: 24px;
+  }
+}
