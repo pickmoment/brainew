@@ -1,6 +1,7 @@
 import { combatAudio } from './audio.ts'
 import { guide } from './guide.ts'
-import type { Mode, Priority, Point } from './battle.ts'
+import { guardView } from './guard-view.ts'
+import type { Mode, Priority, Point, Placement } from './battle.ts'
 import type { Area, GameState, Layout } from '../progress/types.ts'
 import { masteryIds, masteryText } from '../progress/mastery.ts'
 import { t } from '../i18n.ts'
@@ -42,6 +43,14 @@ export function mountDefense(
   const { signal } = listeners
   const kinds = Object.keys(weapons) as Kind[]
   const names = { leaf: t('속사탑'), ice: t('서리탑'), fire: t('화염탑'), arc: t('전격탑') }
+  const placementErrors: Record<NonNullable<Placement['error']>, string> = {
+    edge: t('맵 안쪽으로 옮겨요.'),
+    road: t('길과 샛길은 비워 두세요.'),
+    tower: t('다른 탑과 너무 가까워요.'),
+    scenery: t('나무와 연못을 피하세요.'),
+    home: t('집과 너무 가까워요.'),
+    limit: t('탑 개수 한도에 도달했어요.'),
+  }
   const tips = {
     leaf: t('4번째 화살은 피해 +75%'),
     ice: t('둔화 · 치유 차단'),
@@ -92,7 +101,7 @@ export function mountDefense(
         <b title="${t('전투 루비')}">${art('ruby', 24)}<span class="td-funds"></span></b>
         <div class="td-steps" aria-hidden="true">${Array.from({ length: waveCount }, (_, i) => '<i>' + ((i + 1) % 5 === 0 ? art('crown', 18) : '') + '</i>').join('')}</div>
         <div class="td-crew">${crewCard('mechanic')}${crewCard('ranger')}</div>
-        ${button('help', art('sword', 20) + '<span></span>', 'td-bonus', t('훈련 효과와 조작법'))}
+        ${button('help', art('paw', 20) + '<span>' + state.team.length + '</span>', 'td-bonus', t('훈련 효과와 조작법'))}
         ${button('speed', '1×', '', t('전투 속도'))}
         ${button('pause', 'Ⅱ', '', t('일시 정지'))}
       </div>
@@ -111,8 +120,13 @@ export function mountDefense(
           .map(([key, label]) => button(key, label))
           .join('')}</div>
         <div class="td-tip" role="status"></div>
+        <div class="td-placement" hidden>
+          ${button('cancelSite', t('취소'))}
+          <b role="status"></b>
+          ${button('build', t('설치') + price(0), 'td-launch')}
+        </div>
         <div class="td-boons" role="group" aria-label="${t('수호의 축복')}" hidden>
-          ${button('power', art('sword', 22) + '+20% <small></small>', '', t('모든 탑 공격 +20%'))}
+          ${button('lives', art('cottage', 22) + '+2 <small></small>', '', t('집 내구도 +2'))}
           ${button('range', art('compass', 22) + t('사거리 {n}', { n: '+12' }), '', t('모든 탑 사거리 +12'))}
           ${button('funds', art('ruby', 22) + '+125', '', t('전투 루비 +125'))}
         </div>
@@ -123,6 +137,7 @@ export function mountDefense(
         ${button('ward', art('shield', 27) + '<span></span>', 'td-ward', t('5초 동안 모든 탑을 포격에서 보호해요.'))}
         <div class="td-remaining"><b></b><span class="td-capacity"></span>${layout ? button('zoom', t('확대')) : ''}</div>
       </div>
+      <div class="td-encounter" hidden></div>
     </div>
     <div class="td-shade" hidden></div>`
   host.replaceChildren(root)
@@ -133,7 +148,10 @@ export function mountDefense(
     deck = el('.td-deck')
   const canvas = root.querySelector('canvas')!
   let cursor: Point | undefined
+  // A picked site stays put when the finger lifts or the pointer moves to Build.
+  let site: Point | undefined
   const sceneView = scene(canvas, game, state.team, reduced)
+  const renderGuard = guardView(el('.td-encounter'), game, state.team, voice, reduced)
   const alert = el('.td-alert')
   let announcedWave = 0,
     hideAlertAt = 0
@@ -160,7 +178,7 @@ export function mountDefense(
     const worker = game[role]
     const card = control(role)
     const mechanic = role === 'mechanic'
-    const ready = mechanic ? damagedIndex() >= 0 && worker.available : game.canRemove
+    const ready = !game.clash && (mechanic ? damagedIndex() >= 0 && worker.available : game.canRemove)
     const status = phases[worker.phase]
     const wait =
       worker.phase === 'rest' ? ' ' + t('{n}초', { n: Math.ceil((1 - worker.progress) * restSeconds) }) : ''
@@ -190,7 +208,7 @@ export function mountDefense(
   }
   function renderDeck() {
     const tower = game.towers[selected]
-    const key = [selected, tower?.level, tower?.priority, picked, game.bonus].join()
+    const key = [selected, tower?.level, tower?.priority, picked].join()
     if (oldDeck !== key) {
       oldDeck = key
       deck.classList.toggle('td-detail', !!tower)
@@ -286,9 +304,8 @@ export function mountDefense(
         ' · ' +
         tips[tower.kind]
       )
-    if (game.phase === 'prep') return t('빈 땅에 첫 탑을 지으면 전투가 시작돼요.')
-    if (!game.towers.some(Boolean)) return t('탑을 고르고 빈 땅을 눌러 지으세요.')
-    if (game.preview.includes('boss')) return t('{boss} 등장! 집에 닿으면 패배해요.', { boss: area.boss })
+    if (game.phase === 'prep' || !game.towers.some(Boolean)) return t('자리를 고른 뒤 설치를 눌러요.')
+    if (game.preview.includes('boss')) return t('{boss} 등장! 동료까지 뚫리면 패배해요.', { boss: area.boss })
     if (game.wave === 1) return t('지은 탑을 누르면 강화할 수 있어요.')
     if (game.preview.includes('healer')) return t('치유사는 서리로 치유를 막아요.')
     if (game.preview.includes('shell')) return t('방패병은 화염탑에 약해요.')
@@ -332,6 +349,7 @@ export function mountDefense(
     }
     if (notice && clock > until) notice = ''
     const fight = game.phase === 'fight'
+    renderGuard()
     if (fight && announcedWave !== game.wave) announceWave()
     if (!alert.hidden && clock >= hideAlertAt) {
       alert.hidden = true
@@ -354,7 +372,10 @@ export function mountDefense(
         : selected < 0 && damagedIndex() >= 0 && game.mechanic.available
           ? '손상된 탑을 선택하세요.'
           : ''
+    const placement = site && game.placement(site)
     const key = [
+      !!site,
+      placement?.error,
       ...[game.mechanic, game.ranger].map((worker) => [
         worker.phase,
         worker.energy,
@@ -372,7 +393,7 @@ export function mountDefense(
       Math.ceil(game.towers[selected]?.disabled ?? 0),
       game.phase,
       game.lives,
-      game.bonus,
+      !!game.clash,
       game.reach,
       seconds,
       game.funds,
@@ -386,6 +407,8 @@ export function mountDefense(
     ].join()
     if (key === oldHud) return
     oldHud = key
+    for (const section of ['.td-field', '.td-strip', '.td-bar']) el(section).inert = !!game.clash
+    control('speed').disabled = !!game.clash
     renderWorker('mechanic')
     renderWorker('ranger')
     el('.td-wave span').textContent = game.wave + '/' + waveCount
@@ -396,12 +419,11 @@ export function mountDefense(
       })
     el('.td-lives').textContent = String(game.lives)
     el('.td-funds').textContent = String(game.funds)
-    el('.td-bonus span').textContent = '+' + game.bonus + '%'
     el('.td-modes').hidden = fight
     if (!fight)
       for (const key of Object.keys(modes)) control(key).setAttribute('aria-pressed', String(key === game.mode))
     const threat = el('.td-threat')
-    const alertInStrip = fight && !seconds && selected < 0 && !notice
+    const alertInStrip = fight && !seconds && selected < 0 && !notice && !site
     threat.hidden = !targeted || alertInStrip
     threat.textContent = targeted ? t(danger) : ''
     el('.td-ward span').textContent = cooldown ? t('{n}초', { n: cooldown }) : t('방벽')
@@ -409,7 +431,21 @@ export function mountDefense(
     control('ward').classList.toggle('urgent', targeted && !cooldown)
     el('.td-boons').hidden = !seconds
     const tip = el('.td-tip')
-    tip.hidden = !!seconds
+    tip.hidden = !!seconds || !!site
+    el('.td-placement').hidden = !placement
+    if (placement) {
+      const cost = weapons[picked].cost
+      const missing = cost - game.funds
+      const label = el('.td-placement b')
+      label.textContent = placement.error
+        ? placementErrors[placement.error]
+        : missing > 0
+          ? t('루비가 {n}개 더 필요해요.', { n: missing })
+          : names[picked] + ' · ' + t('사거리 {n}', { n: game.range(picked) })
+      label.classList.toggle('td-blocked', !!placement.error || missing > 0)
+      control('build').disabled = !game.canBuild || !!placement.error || missing > 0
+      el('.td-placement .td-cost').innerHTML = ruby + cost
+    }
     tip.classList.toggle('td-danger', alertInStrip && !!danger)
     if (seconds) el('.td-boons small').textContent = t('자동 {n}초', { n: seconds })
     else if (alertInStrip && danger) tip.textContent = t(danger)
@@ -447,10 +483,27 @@ export function mountDefense(
         modes[game.mode] +
         '</strong>' +
         guide(game.region, area.boss) +
+        line('hammer', t('자리를 고른 뒤 설치를 눌러요.')) +
         line(
-          'sword',
-          t('장비와 동료 포함 전투력 {p} · 공격 +{n}%', { p: game.power, n: Math.round(game.power / 2) }),
+          'paw',
+          t('본부 방어전') +
+            ' · ' +
+            t('공격 {n}', { n: game.guard.attack }) +
+            ' · ' +
+            t('방어 {n}', { n: game.guard.defense }),
         ) +
+        '<small>' +
+        t('탑 공격력은 강화로만 올라요. 본부에 도착한 적은 동료가 막아요.') +
+        '</small>' +
+        '<small>' +
+        t('검은 공격, 방패는 방어, 번개는 둘 다, 별은 공격 2배예요. 같은 그림 2개는 1.5배, 3개는 3배예요.') +
+        '</small>' +
+        '<small>' +
+        t('처치하면 더블은 전투 루비 3개, 트리플은 12개를 더 받아요.') +
+        '</small>' +
+        '<small>' +
+        t('적이 살아남으면 남은 체력의 절반으로 반격해요. 방어가 충분하면 피해 없이 막아요.') +
+        '</small>' +
         line('ruby', t('발견한 재료 한 종류당 시작 루비 +5 (현재 +{n})', { n: game.supplies })) +
         line('flower', t('배치한 장식 한 종류당 집 내구도 +1 (현재 +{n})', { n: game.garden })) +
         line(
@@ -479,7 +532,7 @@ export function mountDefense(
         t('탑을 눌러 강화하거나 비용의 80%를 돌려받으세요. 5·10차 보스는 반드시 막아야 해요.') +
         '</small>' +
         '<small>' +
-        t('3·6차 후 축복을 고르세요. 6초가 지나면 공격 +20%가 적용돼요.') +
+        t('3·6차 후 6초 안에 축복을 고르세요. 시간이 지나면 집 내구도 +2를 받아요.') +
         '</small>' +
         button('resume', t('계속하기'), 'td-launch'),
     )
@@ -496,11 +549,12 @@ export function mountDefense(
     hover = -1
     if (action === 'resume') close()
     else if (paused) return
-    else if (action === 'power' || action === 'range' || action === 'funds') {
+    else if (action === 'pause' || action === 'help') pause(action === 'help')
+    else if (game.clash) return
+    else if (action === 'lives' || action === 'range' || action === 'funds') {
       game.choose(action)
       voice.hit(4)
     } else if (!game.canBuild) return
-    else if (action === 'pause' || action === 'help') pause(action === 'help')
     else if (action === 'easy' || action === 'normal' || action === 'hard') {
       if (game.phase === 'prep') {
         lastMode = action
@@ -542,24 +596,20 @@ export function mountDefense(
           t('사거리 {n}', { n: game.range(picked) }),
       )
     } else if (action === 'place' && position) {
-      const { error } = game.placement(position)
-      if (selected >= 0) selected = -1
-      else if (error)
-        flash(
-          t(
-            error === 'limit'
-              ? '탑 한도에 도달했어요. 기존 탑을 회수하세요.'
-              : error === 'road'
-                ? '길과 샛길은 비워 두세요.'
-                : '탑을 지을 빈 공간이 필요해요.',
-          ),
-        )
-      else if (!game.build(position, picked))
-        flash(t('루비가 {n}개 더 필요해요.', { n: weapons[picked].cost - game.funds }))
+      selected = -1
+      site = game.placement(position).point
+    } else if (action === 'build' || action === 'cancelSite') {
+      // Recheck the site and funds in Battle.build: a tunnel may have opened since the tap.
+      if (action === 'cancelSite' || (site && game.build(site, picked))) {
+        site = undefined
+        canvas.focus({ preventScroll: true })
+      }
     } else if (action.startsWith('pad')) {
+      site = undefined
       const i = Number(action.slice(3))
       if (game.towers[i]) selected = selected === i ? -1 : i
     } else if (action === 'mechanic') {
+      site = undefined
       selected = damagedIndex()
       if (layout && selected >= 0 && el('.td-viewport').classList.contains('td-zoomed'))
         control('pad' + selected).scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -584,7 +634,7 @@ export function mountDefense(
     { signal },
   )
   const preview = (e: PointerEvent) => {
-    if (!paused && selected < 0) cursor = sceneView.pointer(e)
+    if (!paused && selected < 0 && !site) cursor = sceneView.pointer(e)
   }
   canvas.addEventListener('pointermove', preview, { signal })
   canvas.addEventListener('pointerdown', preview, { signal })
@@ -596,6 +646,16 @@ export function mountDefense(
       },
       { signal },
     )
+  root.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && site && !paused) {
+        e.preventDefault()
+        act('cancelSite')
+      }
+    },
+    { signal },
+  )
   canvas.addEventListener(
     'keydown',
     (e) => {
@@ -603,13 +663,13 @@ export function mountDefense(
       if (direction >= 0) {
         e.preventDefault()
         const step = layout ? cellSize : e.shiftKey ? 1 : 5
-        const p = cursor ?? game.placement({ x: game.width / 2, y: game.height / 2 }).point
+        const p = site ?? cursor ?? game.placement({ x: game.width / 2, y: game.height / 2 }).point
         const x = Math.max(14, Math.min(game.width - 14, p.x + [-step, step, 0, 0][direction]))
         const y = Math.max(14, Math.min(game.height - 14, p.y + [0, 0, -step, step][direction]))
-        cursor = game.placement({ x, y }).point
-      } else if (cursor && (e.code === 'Enter' || e.code === 'Space')) {
+        act('place', { x, y })
+      } else if ((site || cursor) && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault()
-        act('place', cursor)
+        if (!e.repeat) act(site ? 'build' : 'place', cursor)
       }
     },
     { signal },
@@ -646,17 +706,17 @@ export function mountDefense(
     sceneView.emit(fx, clock)
     sounds(fx, clock)
   }
+  function draw() {
+    const tower = selected >= 0 ? selected : site ? -1 : hover
+    const point = site ?? cursor
+    sceneView.draw(clock, tower, picked, point && tower < 0 ? game.placement(point) : undefined)
+  }
   const observer = new ResizeObserver(() => {
     sceneView.resize()
     game.towers.forEach((tw, i) => {
       if (tw) control('pad' + i).style.cssText = sceneView.position(tw)
     })
-    sceneView.draw(
-      clock,
-      selected < 0 ? hover : selected,
-      picked,
-      cursor && selected < 0 && hover < 0 ? game.placement(cursor) : undefined,
-    )
+    draw()
   })
   observer.observe(el('.td-world'))
   function animate(now: number) {
@@ -675,12 +735,7 @@ export function mountDefense(
       update()
       if (finished) return
     }
-    sceneView.draw(
-      clock,
-      selected < 0 ? hover : selected,
-      picked,
-      cursor && selected < 0 && hover < 0 ? game.placement(cursor) : undefined,
-    )
+    draw()
     frame = requestAnimationFrame(animate)
   }
   update()

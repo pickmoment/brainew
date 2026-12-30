@@ -84,6 +84,7 @@ try {
       ['craft'],
       ['daily'],
       ['stats'],
+      ['players'],
       ['pets'],
       ['pets', 'pet:fox'],
       ['explore', 'bosses'],
@@ -96,7 +97,10 @@ try {
       await inspect(name, lang, lang === 'en' || lang === 'ko')
       await click('close')
     }
-    await click('games', 'start:coord')
+    await click('games', 'start:track')
+    await p.locator('canvas[aria-label]').waitFor()
+    await inspect('track', lang, true)
+    await click('close', 'start:coord')
     await p.locator('canvas[aria-label]').waitFor()
     assert.ok((await p.locator('canvas').getAttribute('aria-label')).includes(games[2].name))
     await inspect('coord', lang, true)

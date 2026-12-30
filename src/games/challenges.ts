@@ -1,3 +1,4 @@
+import { trackingDefaults, trackingRound, type Tracking } from './tracking.ts'
 import { chart, defaultHands, rhythmRound, type Hands } from './rhythm.ts'
 import { Paint, ink, teal, pink, gold, sky, cream } from './paint.ts'
 import { fmt, t as tr } from '../i18n.ts'
@@ -9,11 +10,12 @@ export type Round = {
   note?: { lanes: number[]; at: number; hold: number; late: number; travel: number }
   release?: (i: number, time: number) => void
   prompt: (time: number) => string
-  paint: (p: Paint, time: number, over: boolean) => void
+  paint: (p: Paint, time: number, over: boolean, beatFlash?: number) => void
   answer: (i: number, time: number) => Report | undefined
   expire?: () => Report
   tick?: (time: number) => void
   grid?: number
+  review?: { duration: number; paint: (p: Paint, ms: number) => void }
 }
 
 export function comboChains(results: readonly { correct: boolean }[]) {
@@ -111,6 +113,8 @@ export class Challenges {
   stopTargets: number[] = []
   rhythm: number[] = []
   hands?: Hands
+  tracking?: Tracking
+  reduced = false
   private song?: ReturnType<typeof chart>
   private switchRules: number[] = []
   beep: Beep
@@ -505,99 +509,12 @@ export class Challenges {
       }
     }
 
-    if (id === 'track') {
-      const cols = d < 4 ? 3 : 4,
-        rows = d < 2 ? 2 : 3,
-        n = cols * rows
-      const pair = d >= 4 || (d === 3 && r >= 2)
-      const moves = 4 + Math.ceil(d / 2),
-        step = (pair ? 900 : 790) - d * 42,
-        peek = pair ? 1500 : 1050,
-        end = peek + step * moves
-      const targets = this.shuffle(range(n)).slice(0, pair ? 2 : 1)
-      const found: number[] = []
-      const frames = [range(n)]
-      // Stars move in pairs along opposite arcs. Their paths never intersect.
-      for (let j = 0; j < moves; j++) {
-        const prev = frames[j],
-          next = prev.slice()
-        const stride = (d === 5 ? this.rand(2) : j % 2) ? cols : 1
-        const used = new Set<number>()
-        for (const a of [...targets, ...this.shuffle(range(n))]) {
-          if (used.has(a)) continue
-          const candidates = this.shuffle([prev[a] - stride, prev[a] + stride])
-          const b = candidates
-            .map((pos) => prev.indexOf(pos))
-            .find(
-              (k) =>
-                k >= 0 &&
-                !used.has(k) &&
-                (stride !== 1 || Math.floor(prev[a] / cols) === Math.floor(prev[k] / cols)),
-            )
-          if (b === undefined) continue
-          next[a] = prev[b]
-          next[b] = prev[a]
-          used.add(a)
-          used.add(b)
-        }
-        frames.push(next)
-      }
-      return {
-        duration: end + (pair ? 4500 : 2900),
-        grid: cols,
-        prompt: (t) =>
-          pair
-            ? tr(
-                t < peek
-                  ? '황금별 두 개를 기억해요'
-                  : t < end
-                    ? '두 별을 눈으로 따라가요'
-                    : '황금별 두 개는 어디에?  {found} / 2',
-                { found: fmt(found.length) },
-              )
-            : tr(t < peek ? '황금별을 기억해요' : t < end ? '눈으로 따라가요' : '황금별은 어디에 있을까요?'),
-        paint: (p, t, over) => {
-          const cell = Math.min((p.w - 18) / cols, p.room / (rows + 0.5))
-          const f = Math.max(0, Math.min(moves, (t - peek) / step)),
-            k = Math.floor(f)
-          const phase = Math.PI * (f - k),
-            alpha = (1 - Math.cos(phase)) / 2
-          p.box(p.x, p.y, cols * cell + 4, (rows + 0.45) * cell, '#35456c')
-          for (let i = 0; i < n; i++) {
-            const a = frames[k][i],
-              b = frames[Math.min(moves, k + 1)][i]
-            const dx = (b % cols) - (a % cols),
-              dy = Math.floor(b / cols) - Math.floor(a / cols)
-            const x = p.x + ((a % cols) - (cols - 1) / 2 + alpha * dx - Math.sin(phase) * 0.35 * dy) * cell
-            const y =
-              p.y + (Math.floor(a / cols) - (rows - 1) / 2 + alpha * dy + Math.sin(phase) * 0.35 * dx) * cell
-            // The first level demonstrates the swap before hiding the star.
-            const reveal =
-              targets.includes(i) &&
-              (over || t < peek || (d === 1 && k === 0) || (t >= end && found.includes(a)))
-            if (t >= end) {
-              p.zone(x, y, cell * 0.9, cell * 0.9, a)
-              p.box(x, y, cell * 0.82, cell * 0.82, reveal ? teal : choice === a ? pink : '#566a96', ink, 2)
-            }
-            p.icon('star', x, y, cell * 0.53, reveal ? {} : { y: '#edf7ff', d: '#90b7e2' })
-          }
-        },
-        answer: (i, t) => {
-          if (t < end || found.includes(i)) return
-          choice = i
-          if (!targets.some((target) => frames[moves][target] === i))
-            return mark(false, tr('아쉬워요'), found.length * 40)
-          found.push(i)
-          if (found.length === targets.length) return mark(true)
-          this.onHit?.(i, 'step')
-        },
-        expire: () => mark(false, tr('시간 종료'), found.length * 40),
-      }
-    }
+    if (id === 'track')
+      return trackingRound(this, d, this.tracking ?? trackingDefaults(d), this.reduced, this.onHit)
     if (id === 'coord') {
       const hands = this.hands ?? defaultHands(d, !!this.rhythm[1])
       if (!this.song || r === 0) this.song = chart(d, this.rhythm, hands)
-      return rhythmRound(d, r, hands, this.song, this.onHit, this.beep)
+      return rhythmRound(d, r, hands, this.song, this.onHit)
     }
     if (id === 'stop') {
       const go = this.stopTargets.includes(r)

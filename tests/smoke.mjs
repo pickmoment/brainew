@@ -132,8 +132,41 @@ try {
   await p.setInputFiles('#upload', { name: 'save.json', mimeType: 'application/json', buffer: file })
   await click('replace')
   assert.equal((await saved()).name, '구름')
+  const original = await saved()
+  await click('settings', 'newPlayer')
+  await p.fill('#newPlayer', '구름')
+  await click('addPlayer')
+  assert.equal(await p.locator('#newPlayer').count(), 1)
+  await p.fill('#newPlayer', '달빛')
+  await p.press('#newPlayer', 'Enter')
+  await click('bag', 'item:sword', 'equip:sword')
+  await p.reload()
+  await p.locator('.profile').waitFor()
+  assert.match(await p.locator('.profile').innerText(), /달빛/)
+  const second = await p.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem('brain-isles-v1-player-' + localStorage.getItem('brain-isles-active-player')),
+    ),
+  )
+  assert.equal(second.equipped.weapon, 'sword')
+  assert.deepEqual(second.records, {})
+  assert.deepEqual(await saved(), original)
+  await click('players', 'switchPlayer:0')
+  assert.match(await p.locator('.profile').innerText(), /구름/)
+  assert.deepEqual(await saved(), original)
   await p.setViewportSize({ width: 360, height: 740 })
-  for (const a of ['bag', 'pets', 'explore', 'book', 'stats', 'settings', 'daily', 'decor', 'games']) {
+  for (const a of [
+    'bag',
+    'pets',
+    'explore',
+    'book',
+    'stats',
+    'settings',
+    'players',
+    'daily',
+    'decor',
+    'games',
+  ]) {
     await click(a)
     assert.ok(
       await p.evaluate(() => {

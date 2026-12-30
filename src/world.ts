@@ -123,12 +123,12 @@ export function renderWorld(s: GameState, edit: string | null, muted: boolean) {
     needed +
     ' XP</small></span>'
   const cash = (icon: string, n: number, title: string) =>
-    '<span class="counter" title="' + title + '">' + art(icon, 37) + fmt(n) + '</span>'
+    '<span class="counter" title="' + title + '">' + art(icon, 37, icon) + fmt(n) + '</span>'
   const nav = (key: string, icon: string, text: string, cls = '') =>
     btn(key, art(icon, 46) + text, 'tile ' + cls)
   byId('hud').innerHTML =
     '<header>' +
-    btn('stats', profile, 'profile') +
+    btn('players', profile, 'profile', false, t('플레이어 전환') + ' · ' + displayName(s)) +
     '<div class="wallet">' +
     cash('coin', s.coins, t('코인')) +
     cash('gem', s.shards, t('진화 조각')) +

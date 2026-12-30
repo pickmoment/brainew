@@ -19,7 +19,7 @@ export class Feedback {
       this.combo = kind ? this.combo + 1 : 0
       this.best = Math.max(this.best, this.combo)
       this.at = time
-      this.voice.hit(this.combo)
+      if (!rhythm) this.voice.hit(this.combo)
     }
     if (this.still || !kind) return
     const z = p.zones.find((a) => a.value === index)

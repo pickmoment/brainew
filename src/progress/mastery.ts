@@ -5,7 +5,7 @@ import { t } from '../i18n.ts'
 const effects = {
   memory: '번개 피해 +15%',
   reaction: '모든 타워 공격 간격 8% 단축',
-  coord: '속사탑 공격력 +15%',
+  coord: '속사탑 사거리 +5',
   track: '모든 타워 사거리 +4',
   switch: '서리탑 둔화 시간 +0.5초',
   logic: '웨이브 사이에 전투 루비 +5',

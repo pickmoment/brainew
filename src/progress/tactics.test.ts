@@ -14,7 +14,11 @@ function fixture(wave: number, kind: Kind = 'leaf') {
   const effects: Effect[] = []
   b.effect = (e) => effects.push(e)
   const advance = (frames: number) => {
-    for (let i = 0; i < frames; i++) b.tick(dt)
+    for (let i = 0; i < frames; i++) {
+      b.tick(dt)
+      // Crew travel and stamina use road time.
+      while (b.clash && b.phase === 'fight') b.tick(b.clash.duration)
+    }
   }
   advance(1)
   return { b, tower, effects, advance }
@@ -319,12 +323,20 @@ test('fire spends half the damage to break a shield and every fourth leaf shot i
 test('free placement protects roads, occupied ground and map edges without spending rubies', () => {
   const b = new Battle(createState(), AREAS[0])
   const funds = b.funds
+  assert.equal(b.placement({ x: 12, y: 80 }).error, 'edge')
+  assert.equal(b.placement({ x: 13, y: 80 }).error, undefined)
+  assert.equal(b.placement({ x: 84, y: 80 }).error, 'road')
+  assert.equal(b.placement({ x: 85, y: 80 }).error, undefined)
+  assert.equal(b.placement({ x: 250, y: 98 }).error, 'home')
+  assert.equal(b.placement({ x: 250, y: 97 }).error, undefined)
   for (const p of [...b.road, { x: 62, y: 80 }, { x: 80, y: 78 }, { x: 1, y: 4 }, { x: NaN, y: 40 }])
     assert.equal(b.build(p, 'leaf'), false)
   assert.equal(b.phase, 'prep')
   assert.equal(b.funds, funds)
   assert.ok(b.build({ x: 94, y: 70 }, 'leaf'))
   assert.equal(b.towers[0]!.x, 94)
+  assert.equal(b.placement({ x: 94, y: 94 }).error, 'tower')
+  assert.equal(b.placement({ x: 94, y: 95 }).error, undefined)
   assert.equal(b.build({ x: 95, y: 78 }, 'ice'), false)
   assert.equal(b.funds, funds - 55)
   assert.ok(b.sell(0))
@@ -352,7 +364,10 @@ test('custom maps need no marked pads, snap to empty tiles, use owned parts and 
   const layout = { columns: 6, rows: 4, path: [0, 1, 2], home: 3, trees: [6], ponds: [7] }
   const before = structuredClone(layout)
   const b = new Battle(s, AREAS[0], layout)
-  for (const x of [20, 48]) assert.equal(b.build({ x, y: 47 }, 'leaf'), false)
+  for (const x of [20, 48]) {
+    assert.equal(b.placement({ x, y: 47 }).error, 'scenery')
+    assert.equal(b.build({ x, y: 47 }, 'leaf'), false)
+  }
   assert.ok(b.build({ x: 79, y: 48 }, 'leaf'))
   assert.equal(b.towers[0]!.x, 76)
   assert.equal(b.towers[0]!.y, 47)

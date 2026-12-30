@@ -1,4 +1,5 @@
-import { defaultHands, laneKeys, type Hands } from './rhythm.ts'
+import { trackingDefaults, trackingIntro, trackingLabel, adjustTracking, type Tracking } from './tracking.ts'
+import { beatAt, beatTime, countIn, defaultHands, laneKeys, rhythmBpm, type Hands } from './rhythm.ts'
 import Phaser from 'phaser'
 import { games } from './catalog.ts'
 import { Challenges, counts, comboChains, type Round } from './challenges.ts'
@@ -41,6 +42,8 @@ export function mountGame(
   options: {
     autoStart?: boolean
     hands?: Hands
+    tracking?: Partial<Tracking>
+    onTrackingChange?: (settings: Partial<Tracking>) => void
     onStart?: () => void
     onHandsChange?: (hands: Hands) => void
   } = {},
@@ -70,10 +73,16 @@ export function mountGame(
       : d > 1 && extra[id]
         ? t(extra[id])
         : meta.description
-  const introLabel = () => [meta.name, description, hint, t('Enter로 시작')].join('  ')
+  const tracking = { ...trackingDefaults(d), ...options.tracking }
+  let trackingFocus = -1
+  const introLabel = () =>
+    [meta.name, description, id === 'track' ? trackingLabel(tracking) : '', hint, t('Enter로 시작')]
+      .filter(Boolean)
+      .join('  ')
   const total = counts[id]
   let disposed = false
-  const fx = new Feedback(still || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const reduced = still || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const fx = new Feedback(reduced)
   const listeners = new AbortController()
   const signal = listeners.signal
   let rhythmHit = false
@@ -86,6 +95,8 @@ export function mountGame(
     },
   )
   const hands = (bank.hands = options.hands ? { ...options.hands } : defaultHands(d, !!bank.rhythm[1]))
+  bank.tracking = tracking
+  bank.reduced = reduced
   let keys = laneKeys(hands)
   const updateKeys = () => {
     keys = laneKeys(hands)
@@ -118,12 +129,23 @@ export function mountGame(
   const progress: Check[] = []
   let cueFrame: number | undefined
   let hiddenAt: number | undefined
+  let nextBeat = 0
+  function scheduleBeat() {
+    // Schedule slightly ahead on the audio clock, keeping the chart's pausable timeline.
+    const delay = beatTime(d, nextBeat) - clock
+    if (delay > 75) return
+    fx.voice.beat(nextBeat++, Math.max(0, delay) / 1000)
+  }
   document.addEventListener(
     'visibilitychange',
     () => {
       if (document.hidden) {
         hiddenAt = performance.now()
         releaseAll()
+        if (id === 'coord') {
+          fx.voice.stop()
+          nextBeat = beatAt(d, clock) + 1
+        }
       } else {
         if (cueFrame !== undefined && hiddenAt !== undefined) cueFrame += performance.now() - hiddenAt
         hiddenAt = undefined
@@ -176,11 +198,12 @@ export function mountGame(
     round = bank.make(id, d, progress.length)
   }
   function evaluate(check: Check, index?: number) {
-    if (!rhythmHit) fx.pulse(p, clock, index, check.correct)
+    if (!rhythmHit) fx.pulse(p, clock, index, check.correct, id === 'coord')
     report = check
     progress.push(check)
     phase = 'result'
     pause = id === 'stop' ? 390 : id === 'coord' ? 0 : id === 'logic' || id === 'space' ? 1100 : 790
+    if (!check.correct && round.review) pause = round.review.duration
     // Rhythm rounds are contiguous. Keep any partial frame past the beat.
     if (!pause && progress.length !== total) next(Math.max(0, elapsed - round.duration))
     else if (!pause) pause = 650
@@ -188,6 +211,14 @@ export function mountGame(
   function press(index: number, eventTime = performance.now(), source = '') {
     if (disposed || document.hidden) return
     if (phase === 'intro') {
+      if (id === 'track' && index >= 10) {
+        trackingFocus = Math.floor((index - 10) / 2)
+        const change = adjustTracking(tracking, index)
+        Object.assign(tracking, change)
+        options.onTrackingChange?.(change)
+        host.querySelector('canvas')?.setAttribute('aria-label', introLabel())
+        return
+      }
       if (id === 'coord' && index >= 10) {
         const side = index >= 12 ? 'right' : 'left'
         hands[side] = Math.max(1, Math.min(3, hands[side] + (index % 2 ? 1 : -1)))
@@ -201,10 +232,18 @@ export function mountGame(
       phase = 'countdown'
       clock = 0
       p.zones = []
+      if (id === 'coord') {
+        next()
+        scheduleBeat()
+      }
       return
     }
     if (phase !== 'play' || !p.zones.some((z) => z.value === index)) return
-    if (id === 'coord' && source) sources.set(source, index)
+    if (id === 'coord') {
+      if (clock < beatTime(d, countIn) - round.note!.late) return
+      if (source) sources.set(source, index)
+      fx.voice.drum(keys[index], round.note?.lanes.length === 2)
+    }
     active = true
     // Measure from the frame that draws the cue, including sub-frame input time.
     // Ordinary puzzles continue to use the pausable Phaser clock.
@@ -223,6 +262,13 @@ export function mountGame(
     )
       return
     const go = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter'
+    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.code)
+    if (phase === 'intro' && id === 'track' && arrow >= 0) {
+      e.preventDefault()
+      if (arrow >= 2) trackingFocus = (Math.max(0, trackingFocus) + (arrow === 2 ? 3 : 1)) % 4
+      else press(10 + 2 * Math.max(0, trackingFocus) + arrow)
+      return
+    }
     if (phase === 'intro' && id === 'coord') {
       const adjustment = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'].indexOf(e.code)
       if (adjustment >= 0) {
@@ -237,7 +283,6 @@ export function mountGame(
       return
     }
     if (phase !== 'play') return
-    const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.code)
     if (arrow >= 0 && round.grid) {
       e.preventDefault()
       if (cursor < 0) {
@@ -269,6 +314,16 @@ export function mountGame(
 
   function showIntro() {
     const { x, h, w } = p
+    if (id === 'track') trackingIntro(p, tracking, d, trackingFocus)
+    else showTitle()
+    p.box(x, h * 0.804, 223, 58, teal)
+    p.text(t('시작하기  ▶'), x, h * 0.804, 21, ink, 200)
+    p.text(t('Enter  /  Space'), x, h * 0.922, 13, '#59708a')
+    p.zone(x, h * 0.804, 223, 63, 0)
+    say(introLabel())
+  }
+  function showTitle() {
+    const { x, h, w } = p
     const bob = Math.round(Math.sin(clock * 0.003) * 4)
     const rhythm = id === 'coord'
     const y = h * 0.275
@@ -298,18 +353,14 @@ export function mountGame(
       p.icon('star', x - 81, y + 15 + bob, 29)
       p.icon('star', x + 80, y - 23 - bob, 22)
     }
-    p.box(x, h * 0.08, 220, 31, '#ffe390', ink, 2)
-    p.text(t('{area}  ·  Lv. {level}', { area: meta.area, level: fmt(d) }), x, h * 0.08, 14, ink, 200)
+    p.box(x, h * 0.08, rhythm ? 270 : 220, 31, '#ffe390', ink, 2)
+    const title = t('{area}  ·  Lv. {level}', { area: meta.area, level: fmt(d) })
+    p.text(rhythm ? title + '  ·  ' + rhythmBpm(d) + ' BPM' : title, x, h * 0.08, 14, ink, rhythm ? 250 : 200)
     p.text(meta.name, x, h * 0.47, 30)
     p.text(description, x, h * 0.565, 17, ink, w - 29)
     p.text(hint, x, h * 0.635, 15, '#536486')
-    p.box(x, h * 0.804, 223, 58, teal)
-    p.text(t('시작하기  ▶'), x, h * 0.804, 21, ink, 200)
-    p.text(t('Enter  /  Space'), x, h * 0.922, 13, '#59708a')
-    p.zone(x, h * 0.804, 223, 63, 0)
     if (rhythm)
       p.text('D − / F +    ' + t('양쪽 줄 수를 따로 바꿔 보세요.') + '    J − / K +', x, h * 0.7, 13, '#52627e')
-    say(introLabel())
   }
   function drawPlay() {
     const { w, h, x } = p
@@ -319,20 +370,42 @@ export function mountGame(
     p.text(fmt(roundNo) + ' / ' + fmt(total), 55, 30, 15)
     const left = 105,
       width = w - 222
-    p.box(left + width / 2, 29, width, 16, '#d5dce8', ink, 0)
-    const fraction = Math.max(0, 1 - elapsed / round.duration)
-    p.fill(left + 2, 23, (width - 4) * fraction, 12, fraction > 0.25 ? teal : pink)
+    let flash = 0
+    let ready = ''
+    if (id === 'coord') {
+      const beat = beatAt(d, clock)
+      const age = clock - beatTime(d, beat)
+      if (!reduced && !finished) flash = Math.max(0, 1 - age / 165) * (beat % 4 === 0 ? 1 : 0.6)
+      if (beat < countIn && clock < beatTime(d, countIn) - round.note!.late)
+        ready = t('준비하세요') + '  ' + fmt(beat + 1)
+      const gap = Math.min(width / 4, 52)
+      for (let i = 0; i < 4; i++) {
+        const cx = x + (i - 1.5) * gap
+        const lit = !finished && i === beat % 4
+        p.box(cx, 30, gap - 5, 28, lit ? (i ? teal : gold) : '#d5dce8', ink, 2)
+        p.text(i + 1, cx, 30, 15)
+      }
+    } else {
+      p.box(left + width / 2, 29, width, 16, '#d5dce8', ink, 0)
+      const fraction = Math.max(0, 1 - elapsed / round.duration)
+      p.fill(left + 2, 23, (width - 4) * fraction, 12, fraction > 0.25 ? teal : pink)
+    }
+    // Clear the previous result before the next star can be played.
     const recent =
-      id === 'coord' && elapsed < 280 && progress.length > 0 && !finished
-        ? progress[progress.length - 1]
+      round.note && !finished && elapsed < Math.min(280, round.note.at - round.note.late)
+        ? progress.at(-1)
         : undefined
     const verdict = report || recent
-    const message = verdict?.label || round.prompt(elapsed)
+    const review = finished && report && !report.correct ? round.review : undefined
+    const message = review
+      ? report!.label + ' · ' + t('황금별 경로')
+      : verdict?.label || ready || round.prompt(elapsed)
     const verdictWidth = Math.min(w - 18, 303)
     if (verdict) p.box(x, 82, verdictWidth, 42, verdict.correct ? teal : pink, ink, 2)
     p.text(message, x, 82, 21, ink, verdict ? verdictWidth - 18 : w - 26)
     say(t('{round}번  {message}', { round: fmt(roundNo), message }))
-    round.paint(p, elapsed, finished)
+    if (review) review.paint(p, review.duration - pause)
+    else round.paint(p, elapsed, finished, flash)
     if (cursor >= 0 && !finished) {
       const z = p.zones.find((z) => z.value === cursor)
       if (z) {
@@ -436,6 +509,7 @@ export function mountGame(
       clock += dt
       if (phase === 'countdown' && clock >= 1650) next()
       else if (phase === 'play') {
+        if (id === 'coord') scheduleBeat()
         elapsed += dt
         round.tick?.(elapsed)
         if (elapsed >= round.duration)

@@ -109,7 +109,7 @@ test('echo reproduces the visible pads in reverse, mirrored, or both', () => {
 })
 
 test('tracking two stars accepts either order, ignores duplicates and gives partial credit', () => {
-  for (const round of rounds('track', 5)) {
+  for (const round of rounds('track', 4)) {
     const t = round.duration - 1
     assert.equal(draw(round, 0).icons.filter((i) => !i.color).length, 2)
     const [a, b] = draw(round, t, true).icons.filter((i) => !i.color)

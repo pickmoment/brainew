@@ -5,6 +5,7 @@ import './panels.css'
 import { initIsland, renderWorld } from './world'
 import {
   displayName,
+  createState,
   teamPower,
   loadState,
   dispatch,
@@ -17,17 +18,29 @@ import {
   type Difficulty,
   type GameState,
 } from './progress/index'
-import { today } from './progress/state'
+import { cleanName, today } from './progress/state'
 import { playable, resizeLayout } from './progress/island'
 import { mapPanel, nextTool, editLayout, type Tool } from './map-editor'
 import type { Layout, Part } from './progress/types'
 import { art, btn, byId, cash, tag } from './ui'
 import type { TrainingResult } from './games/index'
 import type { Hands } from './games/rhythm'
-import { game, screen, rewards, type Panel } from './panels'
+import type { Tracking } from './games/tracking'
+import { game, playerPanel, screen, rewards, type Panel } from './panels'
 import { Voice } from './sound'
 import { podium, reveal } from './reveal'
-import { read, write, save, exportSave, importSave } from './storage'
+import {
+  read,
+  write,
+  save,
+  exportSave,
+  importSave,
+  currentPlayer,
+  loadPlayer,
+  players,
+  choosePlayer,
+  addPlayer,
+} from './storage'
 
 const dialog = byId('popup') as HTMLDialogElement
 const uploader = byId('upload') as HTMLInputElement
@@ -38,7 +51,9 @@ setLanguage(
     ? preferred
     : detectLanguage(navigator.languages.length ? navigator.languages : [navigator.language]),
 )
-let state = loadState(read())
+let player = currentPlayer()
+let state = loadPlayer(player) ?? createState()
+let unsaved = false
 let muted = read('muted') === '1'
 let still = read('still') === '1'
 let difficulty: Difficulty | 0 = 0
@@ -73,7 +88,8 @@ function refresh() {
 }
 function persist() {
   refresh()
-  if (!save(state)) notify(t('자동 저장을 할 수 없어요. 설정에서 파일로 내보내 주세요.'))
+  unsaved = !save(state, player)
+  if (unsaved) notify(t('자동 저장을 할 수 없어요. 설정에서 파일로 내보내 주세요.'))
 }
 function act(action: Action) {
   const result = dispatch(state, action)
@@ -134,7 +150,8 @@ function open(page: string, preserve = false) {
     refresh()
   }
   route = page
-  if (page === 'map') {
+  if (page === 'players') show(playerPanel(player, players(player, state)))
+  else if (page === 'map') {
     const old = preserve && dialog.querySelector('.map-scroll')
     const left = old ? old.scrollLeft : 0
     const top = old ? old.scrollTop : 0
@@ -176,6 +193,7 @@ async function play(id: string) {
     let phase: 'intro' | 'running' | 'finished' = 'intro'
     let level: Difficulty
     let hands: Hands | undefined
+    const tracking: Partial<Tracking> = {}
     let cleanup: (() => void) | undefined
     dispose = () => cleanup?.()
 
@@ -210,6 +228,8 @@ async function play(id: string) {
       const seed = crypto.getRandomValues(new Uint32Array(1))[0]
       cleanup = mountGame(host, id, level, seed, finish, muted, still, {
         autoStart,
+        tracking,
+        onTrackingChange: (change) => Object.assign(tracking, change),
         hands,
         onHandsChange: (custom) => {
           hands = custom
@@ -403,10 +423,49 @@ async function defend(id: string) {
     }
   }
 }
+function nameTaken(name: string, includeCurrent = false) {
+  return players(player, state).some(
+    ({ id, state: other }) =>
+      (includeCurrent || id !== player) && displayName(other).toLowerCase() === name.toLowerCase(),
+  )
+}
+function switchPlayer(id?: string) {
+  const error = t('플레이어를 전환하지 못했어요. 저장 공간을 확인해 주세요.')
+  let next: GameState | undefined
+  if (!id) {
+    const name = cleanName((byId('newPlayer') as HTMLInputElement).value)
+    if (!name) return notify(t('이름을 입력해 주세요.'))
+    if (nameTaken(name, true)) return notify(t('이미 사용 중인 이름이에요.'))
+    next = { ...createState(), name, customName: true }
+  } else next = loadPlayer(id)
+  if (!next) return notify(error)
+  if ((unsaved || !loadPlayer(player)) && !save(state, player)) return notify(error)
+  id ??= addPlayer(next)
+  if (!id || !choosePlayer(id)) return notify(error)
+  player = id
+  state = next
+  unsaved = false
+  pending = undefined
+  difficulty = 0
+  undoStacks = state.island.layouts.map(() => [])
+  brush = nextTool(currentMap())
+  home()
+  resetDaily()
+}
 function run(command: string) {
   const [type, id, index] = command.split(':')
   if (type !== 'sound' && type !== 'toggle') chime()
   switch (type) {
+    case 'newPlayer':
+      open('players')
+      byId('newPlayer').focus()
+      break
+    case 'addPlayer':
+      switchPlayer()
+      break
+    case 'switchPlayer':
+      switchPlayer(id)
+      break
     case 'close':
       exit()
       break
@@ -671,7 +730,9 @@ function run(command: string) {
       break
     }
     case 'rename': {
-      const result = act({ type: 'name', name: (byId('nickname') as HTMLInputElement).value })
+      const name = cleanName((byId('nickname') as HTMLInputElement).value)
+      if (nameTaken(name)) return notify(t('이미 사용 중인 이름이에요.'))
+      const result = act({ type: 'name', name })
       if (result.ok) {
         open('settings')
         notify(result.message)
@@ -730,13 +791,16 @@ dialog.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && edit) open('decor')
   if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement)?.id === 'nickname') run('rename')
+  if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement)?.id === 'newPlayer') run('addPlayer')
 })
 uploader.addEventListener('change', async () => {
   const file = uploader.files?.[0]
   if (!file) return
+  const token = session
   try {
-    pending = await importSave(file)
-    if (route !== 'settings') return
+    const imported = await importSave(file)
+    if (route !== 'settings' || token !== session) return
+    pending = imported
     show({
       title: t('저장 파일 확인'),
       icon: 'book',
@@ -747,7 +811,7 @@ uploader.addEventListener('change', async () => {
         ' · Lv.' +
         levelInfo(pending.xp).level +
         '</h2><p class="hint">' +
-        t('가져오면 현재 기기의 진행 상황이 바뀌어요. 기존 기록을 보관하려면 먼저 내보내 주세요.') +
+        t('{name} 플레이어의 진행 상황만 바뀌어요.', { name: displayName(state) }) +
         '</p><div class="line">' +
         btn('settings', t('취소'), 'action') +
         btn('replace', t('가져오기'), 'action primary') +

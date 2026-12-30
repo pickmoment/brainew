@@ -1,4 +1,5 @@
 import { partsPanel } from './map-editor'
+import { guardStats } from './defense/guard.ts'
 import { masteryCount, masteryText, mastered } from './progress/mastery'
 import { buildPanel, equipment, loadout, summary, newGearLinks } from './gear-panels'
 import { t, codes, languages, locale, fontFamily, fmt } from './i18n'
@@ -39,6 +40,37 @@ const shelf = (content: string) => '<div class="shelf">' + content + '</div>'
 const title = (text: string) => '<h2>' + text + '</h2>'
 const rarity = (r: number) => '<span class="rarity r' + r + '">' + RARITIES[r] + '</span>'
 export type Panel = { title: string; icon: string; content: string; wide?: boolean; back?: string }
+export function playerPanel(active: string, list: { id: string; state: GameState }[]): Panel {
+  return {
+    title: t('플레이어 전환'),
+    icon: 'fox',
+    content:
+      hint(t('플레이어마다 기록과 보상, 섬을 따로 저장해요.')) +
+      list
+        .map(({ id, state }) =>
+          card(
+            displayName(state),
+            'Lv.' +
+              levelInfo(state.xp).level +
+              ' · ' +
+              t('훈련 {n}회', { n: fmt(Object.values(state.records).reduce((n, r) => n + r.plays, 0)) }),
+            'fox',
+            id === active ? tag(t('플레이 중')) : action('switchPlayer:' + id, t('전환')),
+          ),
+        )
+        .join('') +
+      title(t('플레이어 추가')) +
+      line(
+        '<input id="newPlayer" maxlength="16" aria-label="' +
+          t('모험가 이름') +
+          '" placeholder="' +
+          t('모험가 이름') +
+          '">',
+        main('addPlayer', t('추가하고 시작')),
+      ) +
+      line(action('stats', t('모험 기록')), action('settings', t('이름 변경'))),
+  }
+}
 export function screen(s: GameState, route: string, muted: boolean, still: boolean, difficulty: number): Panel {
   const [page, id, index] = route.split(':')
   const funds = cash(s.coins, s.shards)
@@ -398,6 +430,7 @@ export function screen(s: GameState, route: string, muted: boolean, still: boole
       }
     case 'pet': {
       const p = s.pets[id],
+        guard = guardStats(p),
         sp = species[id],
         active = s.team.includes(id)
       return {
@@ -413,6 +446,11 @@ export function screen(s: GameState, route: string, muted: boolean, still: boole
           art(p.id, 108) +
           title('★'.repeat(p.stars) + '  Lv.' + p.level) +
           hint(t('전투력') + ' ' + petPower(p) + ' · ' + (active ? t('탐험대') : t('휴식 중'))) +
+          line(
+            tag(t('본부 방어전')),
+            tag(t('공격 {n}', { n: guard.attack })),
+            tag(t('방어 {n}', { n: guard.defense })),
+          ) +
           '</div>' +
           line(
             main(
@@ -511,9 +549,7 @@ export function screen(s: GameState, route: string, muted: boolean, still: boole
             ? '<div class="defense-tip">' +
               art('shield', 48) +
               '<div>' +
-              t(
-                '훈련으로 장비를 만들고 동료를 키우면 타워가 강해져요. 집을 지키며 10번의 공격을 막아 보세요.',
-              ) +
+              t('탑 공격력은 강화로만 올라요. 본부에 도착한 적은 동료가 막아요.') +
               '<small>' +
               t('첫 승리에는 경험치와 코인이 두 배예요.') +
               '</small>' +
@@ -575,6 +611,7 @@ export function screen(s: GameState, route: string, muted: boolean, still: boole
             '<input id="nickname" maxlength="16" value="' + displayName(s) + '">',
             main('rename', t('저장')),
           ) +
+          line(action('players', t('플레이어 전환')), action('newPlayer', t('플레이어 추가'))) +
           title(t('소리와 화면')) +
           line(
             action('toggle', muted ? t('소리 켜기') : t('소리 끄기')),

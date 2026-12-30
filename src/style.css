@@ -419,6 +419,11 @@ header {
   width: 44px;
   height: 44px;
 }
+.counter img.gem {
+  margin-left: 5px;
+  width: auto;
+  height: 94%;
+}
 .square {
   width: 49px;
   height: 48px;

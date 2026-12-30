@@ -49,7 +49,10 @@ test('practice keeps the route and decorations while allowing free placement', (
     assert.ok(distance(first, waypoint) < 1e-8)
   }
   const lives = game.lives
+  first.hp = 300
   game.tick(cellSize / first.speed)
+  assert.equal(game.lives, lives)
+  game.tick(game.clash!.duration)
   assert.equal(game.lives, lives - 1)
 })
 test('a passing enemy keeps its own speed around a one-cell hairpin', () => {
@@ -136,6 +139,9 @@ test('enemies can reach the last bend of a full 18×12 map', () => {
   assert.equal(enemy.y, game.height - 19)
   assert.equal(distance(enemy.view, enemy), 0)
   const lives = game.lives
+  enemy.hp = 300
   game.tick(cellSize / 2 / enemy.speed)
+  assert.equal(game.lives, lives)
+  game.tick(game.clash!.duration)
   assert.equal(game.lives, lives - 1)
 })

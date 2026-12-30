@@ -1,4 +1,4 @@
-import { ground } from './ground.mjs'
+import { ground, chooseSite } from './ground.mjs'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -16,6 +16,12 @@ import {Battle} from '/src/defense/battle.ts'
 import {AREAS, createState} from '/src/progress/index.ts'
 import {setLanguage} from '/src/i18n.ts'
 let time=0,frame=0,callbacks=new Map()
+const oscillator=AudioContext.prototype.createOscillator
+window.tones=0
+AudioContext.prototype.createOscillator=function(){
+  window.tones++
+  return oscillator.call(this)
+}
 window.requestAnimationFrame=fn=>{ callbacks.set(++frame,fn); return frame }
 window.cancelAnimationFrame=id=>callbacks.delete(id)
 const step=(count=1)=>{
@@ -28,7 +34,7 @@ const step=(count=1)=>{
 }
 const btn=name=>stage.querySelector('[data-td="'+name+'"]')
 const click=name=>btn(name).click()
-function mount({width,height,language,index,wave=1}){
+function mount({width,height,language,index,wave=1,triple=false}){
   setLanguage(language)
   stage.style.cssText='width:'+width+'px;height:'+height+'px'
   const state=createState()
@@ -39,9 +45,13 @@ function mount({width,height,language,index,wave=1}){
     setMode.call(this,mode)
     this.wave=wave
   }
+  const original = Math.random
+  if (triple) Math.random = () => 0.85
   try {
-    window.dispose=mountDefense(stage,state,AREAS[index],r=>results.push(r),true,index===4)
+    const muted = !triple || index !== 0
+    window.dispose=mountDefense(stage,state,AREAS[index],r=>results.push(r),muted,index===4)
   } finally {
+    Math.random = original
     Battle.prototype.setMode=setMode
   }
 }
@@ -67,7 +77,7 @@ let browser
 try {
   await server.listen()
   browser = await chromium.launch({ headless: true, channel: 'chromium' })
-  const page = await browser.newPage()
+  const page = await browser.newPage({ hasTouch: true })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('response', (r) => {
@@ -85,7 +95,12 @@ try {
     s.pets.fox.level = 5
     const snapshot = JSON.stringify(s)
     const b = new Battle(s, AREAS[0])
-    const stats = [b.funds, b.lives, b.bonus > base.bonus, b.lightning > base.lightning]
+    const stats = [
+      b.funds,
+      b.lives,
+      b.attack('leaf') === base.attack('leaf') && b.guard.attack > base.guard.attack,
+      b.lightning > base.lightning,
+    ]
     b.build({ x: 28, y: 86 }, 'leaf')
     b.upgrade(0)
     b.sell(0)
@@ -142,10 +157,7 @@ try {
       assert.deepEqual(problems, [], language + ' ' + problems.join(' '))
     }
     await verify()
-    const tap = async (name) => {
-      const rect = await page.locator('[data-td="' + name + '"]').boundingBox()
-      await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2)
-    }
+    const tap = (name) => page.locator('[data-td="' + name + '"]').click({ timeout: 3000 })
     await tap('easy')
     assert.equal(await page.locator('.td-funds').textContent(), '195')
     await tap('hard')
@@ -155,11 +167,54 @@ try {
     await tap('leaf')
     assert.equal(await page.locator('.td-pad:visible').count(), 0)
     const xy = (x, y) => [index === 2 || index === 4 ? 264 - x : x, index % 2 ? 178 - y : y]
-    await ground(page, ...xy(62, 84))
+    const build = page.locator('[data-td=build]')
+    const pick = (x, y) => chooseSite(page, ...xy(x, y), 264, 178, true)
+    await pick(62, 84)
+    assert.ok(await build.isDisabled())
+    await verify()
+    await pick(93, 61)
+    await page.evaluate(() => step())
+    assert.ok(await build.isEnabled())
+    await shot('site')
+    await verify()
+    await tap('fire')
+    assert.equal(await build.locator('.td-cost').textContent(), '80')
+    await tap('cancelSite')
+    assert.ok(await build.isHidden())
+    await page.keyboard.press('ArrowRight')
+    assert.ok(await build.isVisible())
+    await page.keyboard.press('Escape')
+    assert.ok(await build.isHidden())
+    await tap('leaf')
+    await pick(28, 86)
+    await pick(93, 61)
     assert.equal(await page.locator('.td-pad:visible').count(), 0)
     assert.equal(await page.locator('.td-funds').textContent(), '140')
-    await ground(page, ...xy(93, 61))
+    await build.tap()
     await page.locator('[data-td=pad0]').waitFor()
+    // The difficulty controls disappear after the first build. Measure both
+    // rectangles together once the resized canvas has updated the tower overlay.
+    await page.waitForFunction(
+      ([x, y]) => {
+        const canvas = stage.querySelector('canvas')
+        const field = canvas.getBoundingClientRect()
+        const tower = btn('pad0').getBoundingClientRect()
+        const scale = Math.min(canvas.clientWidth / 264, canvas.clientHeight / 178)
+        if (
+          canvas.width !== Math.round(canvas.clientWidth / scale) ||
+          canvas.height !== Math.round(canvas.clientHeight / scale)
+        )
+          return false
+        const cx = ((x + Math.floor((canvas.width - 264) / 2)) * field.width) / canvas.width
+        const cy = ((y + Math.floor((canvas.height - 178) / 2)) * field.height) / canvas.height
+        return (
+          Math.abs(tower.x + tower.width / 2 - field.x - cx) < 4 &&
+          Math.abs(tower.y + tower.height / 2 - field.y - cy) < 4
+        )
+      },
+      xy(93, 61),
+      { polling: 20, timeout: 2000 },
+    )
     assert.equal(await page.locator('.td-funds').textContent(), '85')
     await tap('pad0')
     await page.evaluate(() => step())
@@ -170,9 +225,16 @@ try {
     await verify()
     await tap('upgrade')
     assert.equal(await page.locator('.td-funds').textContent(), '25')
+    await tap('cancel')
+    await pick(168, 118)
+    assert.ok(await build.isDisabled())
+    await tap('pad0')
+    assert.ok(await build.isHidden())
     await tap('sell')
     await tap('ice')
-    await ground(page, ...xy(168, 118))
+    await chooseSite(page, ...xy(168, 118))
+    await page.keyboard.press('Enter')
+    assert.equal(await page.locator('.td-pad:visible').count(), 1)
     for (const speed of [2, 3, 1, 2]) {
       await tap('speed')
       assert.equal(await page.locator('[data-td=speed]').textContent(), speed + '×')
@@ -204,8 +266,7 @@ try {
     const outcome = await page.evaluate(() => {
       click('pad0')
       click('sell')
-      step(250)
-      step(250)
+      for (let i = 0; i < 1600 && !results.length; i++) step()
       dispose()
       step(50)
       return [results.length, results[0]?.won, stage.childElementCount]
@@ -280,6 +341,40 @@ try {
     assert.equal(await ranger.getAttribute('data-phase'), 'rest')
     await verify()
     await page.evaluate(() => dispose())
+    await page.evaluate((config) => mount(config), { width, height, language, index, triple: true })
+    await page.waitForFunction(() => !!document.querySelector('canvas[data-ready]'), null, { polling: 20 })
+    await page.evaluate(() => step(2))
+    await ground(page, ...xy(28, 86))
+    await page.evaluate(() => {
+      click('pad0')
+      click('sell')
+      for (let i = 0; i < 200 && stage.querySelector('.td-encounter').hidden; i++) step()
+      step(7)
+    })
+    const encounter = page.locator('.td-encounter')
+    assert.equal(await encounter.locator('.landed').count(), 2)
+    assert.equal(await encounter.locator('.matched').count(), 2)
+    assert.ok(await page.locator('[data-td=speed]').isDisabled())
+    await shot('rolling')
+    await tap('pause')
+    await page.evaluate(() => step(30))
+    assert.equal(await encounter.locator('.landed').count(), 2)
+    await tap('resume')
+    const finaleTones = await page.evaluate(() => {
+      const before = window.tones
+      step(8)
+      return window.tones - before
+    })
+    if (index === 0) assert.ok(finaleTones >= 10, 'Missing triple chord or ascending notes')
+    else assert.equal(finaleTones, 0, 'Muted triple played sound')
+    await shot('triple')
+    assert.equal(await encounter.locator('.landed').count(), 3)
+    assert.equal(await encounter.locator('.matched').count(), 3)
+    assert.match(await encounter.innerText(), /×3/)
+    assert.match(await encounter.innerText(), /\+16/)
+    assert.equal(await encounter.locator('.guard-sparks i').count(), index === 4 ? 0 : 24)
+    await verify()
+    await page.evaluate(() => dispose())
   }
   // Play a real siege and a tunnel on the same wave. Both crews can work at once.
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -336,6 +431,7 @@ try {
               clientY: rect.top + ((y + Math.floor((canvas.height - 178) / 2)) * rect.height) / canvas.height,
             }),
           )
+          click('build')
         } else click('pad' + i)
         if (n >= 8) {
           click('upgrade')
@@ -349,15 +445,16 @@ try {
       if (Boolean(stage.querySelector('.td-boss')) !== (wave % 5 === 0)) throw Error('Wrong boss alert')
       if (wave === 4) {
         click('pause')
-        const text = btn('power').innerText
+        const text = btn('lives').innerText
         step(100)
-        if (btn('power').innerText !== text) throw Error('Paused boon expired')
+        if (btn('lives').innerText !== text) throw Error('Paused boon expired')
         click('resume')
-        click('power')
+        click('range')
         if (!stage.querySelector('.td-boons').hidden) throw Error('Boon still pending')
       }
       if (wave === 7 && stage.querySelector('.td-boons').hidden) throw Error('Missing boon')
       for (let i = 0; i < 250 && !results.length && waveText() === wave + '/10'; i++) {
+        if (wave === 10 && i >= 23 && !btn('bolt').disabled) click('bolt')
         if (!btn('ranger').disabled) click('ranger')
         if (!btn('mechanic').disabled) {
           click('mechanic')
@@ -375,7 +472,7 @@ try {
   assert.deepEqual(end, [{ won: true, wave: 10, kills: 109 }])
   assert.deepEqual(errors, [])
   console.log(
-    'Defense passed: 5 languages, mobile and desktop, bonuses, durability, crew dispatch, rest, shortcut removal, pause, lightning, defeat, victory, cleanup.',
+    'Defense passed: 5 languages, mobile and desktop, guard reels, bonus rubies, durability, crew dispatch, rest, shortcut removal, pause, lightning, defeat, victory, cleanup.',
   )
 } finally {
   await browser?.close()

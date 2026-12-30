@@ -44,6 +44,14 @@ try {
   browser = await chromium.launch({ headless: true, channel: 'chromium' })
   const page = await browser.newPage({ viewport: { width: 900, height: 710 } })
   const errors = []
+  await page.addInitScript(() => {
+    window.pitches = []
+    const set = AudioParam.prototype.setValueAtTime
+    AudioParam.prototype.setValueAtTime = function (value, time) {
+      if (value > 1) pitches.push(value)
+      return set.call(this, value, time)
+    }
+  })
   page.on('pageerror', (e) => {
     console.error(e)
     errors.push(String(e))
@@ -60,13 +68,14 @@ try {
         ({ id, rect, level }) => {
           root.style.cssText = 'width:' + rect.width + 'px;height:' + rect.height + 'px'
           window.results = []
+          pitches.length = 0
           window.dispose = mountGame(
             root,
             id,
             level === 'idle' ? 3 : level,
             81 + (Number(level) || 0),
             (result) => results.push(result),
-            true,
+            id !== 'coord' || level === 'idle',
           )
         },
         { id, rect, level },
@@ -76,8 +85,19 @@ try {
         await document.fonts.ready
         engine.loop.sleep()
       })
-      if (process.env.GAME_SHOTS === '1' && level === 5 && ix < 2)
+      if (process.env.GAME_SHOTS === '1' && level === 5 && (ix < 2 || id === 'track'))
         await page.locator('canvas').screenshot({ path: join(tmpdir(), id + '-intro.png') })
+      if (id === 'track' && level === 1) {
+        const canvas = page.locator('canvas')
+        const original = await canvas.getAttribute('aria-label')
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('ArrowRight')
+        assert.match(await canvas.getAttribute('aria-label'), /자유 이동.*전체 별  9/)
+        await page.keyboard.press('ArrowLeft')
+        await page.mouse.click(rect.width / 2 - 100, rect.height * 0.254)
+        assert.equal(await canvas.getAttribute('aria-label'), original)
+      }
       if (mobile) await page.mouse.click(rect.width * 0.5, rect.height * 0.804)
       else await page.keyboard.press('Enter')
       // Step the normal Phaser render loop in 50 ms increments. The reference
@@ -132,10 +152,15 @@ try {
               return drawIcon.call(this, name, x, y, size, ...args)
             }
           }
-          advance(1650)
+          if (id === 'coord') {
+            carry = 50
+            advance(carry)
+            if (!status.textContent.includes('준비하세요  1')) throw new Error('Missing count-in')
+          } else advance(1650)
           const snapshot = canvas.toDataURL()
           if (level === 'idle') {
             for (let n = 0; n < 600 && !results.length; n++) step(100)
+            if (pitches.length) throw new Error('Muted game played sound')
             dispose()
             step(16)
             return { results, snapshot }
@@ -201,9 +226,18 @@ try {
                   )
               }
               advance(at - carry)
+              if (i === 0 && pitches.filter((hz) => hz === 1300 || hz === 920).length !== 5)
+                throw new Error('Expected four count-in beats and the first downbeat')
+              const start = pitches.length
               lanes.forEach((lane) => input(lane, true))
+              const hits = pitches.slice(start)
+              const drums = { S: 130, D: 174, F: 233, J: 245, K: 330, L: 440 }
+              if (!lanes.every((lane) => hits.includes(drums[keys[lane]])))
+                throw new Error('Missing lane drum sound at note ' + i)
               advance(hold)
               lanes.forEach((lane) => input(lane, false))
+              if (hold && pitches.slice(start).filter((hz) => hz === drums[keys[lanes[0]]]).length !== 1)
+                throw new Error('Hold played more than once')
               if (i === counts.coord - 1) advance(windowMs)
               else {
                 advance(windowMs - 24)

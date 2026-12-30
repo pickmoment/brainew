@@ -45,9 +45,10 @@ test('every wave keeps independent speeds through crowds', () => {
     let passed = false
     for (let frame = 0; frame < 1800 && b.phase === 'fight' && b.wave === wave; frame++) {
       const prior = new Map(b.enemies.map((e) => [e, e.dist]))
+      const elapsed = b.clash ? 0 : dt
       b.tick(dt)
       for (const [i, e] of b.enemies.entries()) {
-        assert.ok(Math.abs(e.dist - (prior.get(e) ?? 0) - e.speed * dt) < 1e-8)
+        assert.ok(Math.abs(e.dist - (prior.get(e) ?? 0) - e.speed * elapsed) < 1e-8)
         for (let j = 0; j < i; j++) {
           const leader = b.enemies[j]
           if (e.dist > leader.dist) passed = true
@@ -104,7 +105,7 @@ test('boons allow one choice and time out after six active seconds at each speed
   for (const speed of [1, 2, 3]) {
     for (const choice of ['range', 'funds', 'auto'] as const) {
       const game = march(3)
-      game.lives = 50 // Let the timer finish even if a shortcut takes the entire wave past our idle tower.
+      const lives = game.lives
       for (let i = 0; i < 400; i++) game.tick(dt, speed)
       assert.equal(game.enemies.length, 9)
       for (const enemy of game.enemies) enemy.hp = 1
@@ -113,12 +114,16 @@ test('boons allow one choice and time out after six active seconds at each speed
       const funds = game.funds
       assert.equal(game.boonSeconds, 6)
       if (choice !== 'auto') game.choose(choice)
-      for (let i = 0; i < 360 * speed - 1; i++) game.tick(dt, speed)
-      assert.equal(game.strength, 0)
+      for (let i = 0; i < 360 * speed - 1; i++) {
+        game.tick(dt, speed)
+        // Keep the road clock running without triggering a base encounter.
+        for (const enemy of game.enemies) enemy.speed = 0
+      }
+      assert.equal(game.lives, lives)
       game.tick(dt, speed)
       assert.equal(game.boonSeconds, 0)
-      game.choose('power')
-      assert.equal(game.strength, choice === 'auto' ? 20 : 0)
+      game.choose('lives')
+      assert.equal(game.lives, choice === 'auto' ? lives + 2 : lives)
       assert.equal(game.reach, choice === 'range' ? 12 : 0)
       assert.ok(game.funds >= funds + (choice === 'funds' ? 125 : 0))
     }

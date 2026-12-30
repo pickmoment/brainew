@@ -1,7 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Challenges, counts, type Round } from '../games/challenges.ts'
+import { beatAt, beatTime, rhythmBpm } from '../games/rhythm.ts'
 import type { Paint } from '../games/paint.ts'
+
+test('four count-in beats, quarter notes, offbeats and hold releases stay on the same clock', () => {
+  for (let level = 1; level <= 5; level++) {
+    const bpm = [60, 75, 90, 105, 120][level - 1]
+    assert.equal(rhythmBpm(level), bpm)
+    const bank = new Challenges(61, () => {})
+    let elapsed = 0,
+      offbeats = 0,
+      holds = 0
+    for (let i = 0; i < counts.coord; i++) {
+      const round = bank.make('coord', level, i)
+      const { at, hold, lanes } = round.note!
+      const hit = elapsed + at
+      const half = Math.round((hit * bpm) / 30000)
+      assert.equal(hit, Math.round((half * 30000) / bpm))
+      if (!i) assert.equal(half, 8)
+      if (half % 2) offbeats++
+      else {
+        assert.equal(beatAt(level, hit - 0.1), half / 2 - 1)
+        assert.equal(beatAt(level, hit), half / 2)
+      }
+      if (hold) {
+        holds++
+        assert.equal(lanes.length, 1)
+        assert.equal(hit + hold, beatTime(level, half / 2 + 1))
+      }
+      elapsed += round.duration
+    }
+    assert.equal(offbeats, level === 5 ? 6 : level === 4 ? 3 : 0)
+    assert.equal(holds, level >= 4 ? 3 : 0)
+  }
+})
 
 // Only capture note sprites. Other effects and controls do not affect the chart.
 function stars(round: Round, t: number, h: number) {
@@ -83,13 +116,13 @@ test('partial chords, late second hits, wrong lanes and early hold release canno
     if (gap) r.answer(lanes[1], at + gap)
     assert.equal(r.expire!().correct, gap === 35)
   }
-  for (const age of [0, 350, 540]) {
+  for (const age of [0, 350, 500]) {
     const r = make(3)
     const { at, lanes } = r.note!
     r.answer(lanes[0], at)
     r.release!(lanes[0], at + age)
     r.tick!(at + 550)
-    assert.equal(r.expire!().correct, age === 540)
+    assert.equal(r.expire!().correct, age === 500)
   }
   const wrong = make(0)
   wrong.answer((wrong.note!.lanes[0] + 1) % 6, wrong.note!.at)

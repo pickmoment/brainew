@@ -2,7 +2,7 @@ import { Worker } from './crew.ts'
 import { trainingPerks } from '../progress/mastery.ts'
 import { AREAS, ITEMS } from '../progress/catalog.ts'
 import { setCount } from '../progress/gear.ts'
-import { teamPower } from '../progress/state.ts'
+import { Clash, guardStats, killReward } from './guard.ts'
 import type { Area, GameState, Layout } from '../progress/types.ts'
 
 export type Point = { x: number; y: number }
@@ -120,7 +120,7 @@ function gap(p: Point, a: Point, b: Point) {
   const k = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
   return Math.hypot(p.x - a.x - dx * k, p.y - a.y - dy * k)
 }
-export type Placement = { point: Point; error?: 'road' | 'space' | 'limit' }
+export type Placement = { point: Point; error?: 'road' | 'edge' | 'tower' | 'scenery' | 'home' | 'limit' }
 // Prefer a substantial bend early enough to defend the exit. Never cut through a tower.
 function findTunnel(road: Point[], pads: Point[]): Tunnel | undefined {
   const samples: (Point & { at: number })[] = []
@@ -165,7 +165,12 @@ export class Battle {
   private readonly normals: Point[]
   readonly custom?: { trees: Point[]; ponds: Point[]; petSpaces: Point[] }
   readonly length: number
-  readonly power: number
+  readonly guard = { attack: 0, defense: 0 }
+  private readonly clashes: Clash[] = []
+  private readonly random: () => number
+  get clash(): Clash | undefined {
+    return this.clashes[0]
+  }
   readonly storm: number
   readonly supplies: number
   readonly garden: number
@@ -186,13 +191,18 @@ export class Battle {
   funds: number
   kills = 0
   cooldown = 0
-  strength = 0
   reach = 0
   private spawned = 0
   private timer = 0
   private stun = 0
   effect: (fx: Effect) => void = () => {}
-  constructor(state: GameState, area: Area, layout?: Layout) {
+  constructor(state: GameState, area: Area, layout?: Layout, random = Math.random) {
+    this.random = random
+    for (const id of state.team) {
+      const stats = guardStats(state.pets[id])
+      this.guard.attack += stats.attack
+      this.guard.defense += stats.defense
+    }
     this.region = AREAS.findIndex((a) => a.id === area.id)
     if (layout && layout.home !== null) {
       const { columns, rows } = layout
@@ -239,7 +249,6 @@ export class Battle {
       return { x: -Math.sign(b.y - a.y), y: Math.sign(b.x - a.x) }
     })
     this.towers = Array(this.custom ? state.island.parts.pad : 8).fill(null)
-    this.power = teamPower(state, area)
     this.storm = setCount(state)
     this.garden = new Set(state.decor.filter(Boolean)).size
     this.perks = trainingPerks(state)
@@ -254,11 +263,8 @@ export class Battle {
     this.lives = 6 + this.garden + Number(this.perks.stop) + (mode === 'easy' ? 3 : mode === 'hard' ? -2 : 0)
     this.funds = 125 + this.supplies + (this.perks.space ? 15 : 0) + (mode === 'easy' ? 55 : 0)
   }
-  get bonus() {
-    return Math.round(this.power / 2) + this.strength
-  }
   get remaining() {
-    return waves[this.wave - 1].length - this.spawned + this.enemies.length
+    return waves[this.wave - 1].length - this.spawned + this.enemies.length + this.clashes.length
   }
   get waveReward() {
     return this.perks.logic ? 35 : 30
@@ -277,18 +283,13 @@ export class Battle {
     return Math.round((14 + this.wave * 6) * (1 + this.storm * 0.1) * (this.perks.memory ? 1.15 : 1))
   }
   range(kind: Kind, level = 1) {
-    return weapons[kind].range + this.reach + 4 * (level - 1)
+    return weapons[kind].range + this.reach + 4 * (level - 1) + (kind === 'leaf' && this.perks.coord ? 5 : 0)
   }
   attack(kind: Kind, level = 1) {
-    return Math.round(
-      weapons[kind].damage *
-        [1, 2, 3.6][level - 1] *
-        (1 + this.bonus / 100) *
-        (kind === 'leaf' && this.perks.coord ? 1.15 : 1),
-    )
+    return Math.round(weapons[kind].damage * [1, 2, 3.6][level - 1])
   }
   get canBuild() {
-    return this.phase === 'prep' || this.phase === 'fight'
+    return !this.clash && (this.phase === 'prep' || this.phase === 'fight')
   }
   placement(p: Point): Placement {
     const point = this.custom
@@ -299,7 +300,7 @@ export class Battle {
       : { x: Math.round(p.x), y: Math.round(p.y) }
     const { x, y } = point
     if (!Number.isFinite(x + y) || x < 13 || x > this.width - 13 || y < 14 || y > this.height - 13)
-      return { point, error: 'space' }
+      return { point, error: 'edge' }
     const t = this.tunnel
     if (
       this.road.some((a, i) => i > 0 && gap(point, this.road[i - 1], a) < 23) ||
@@ -307,13 +308,10 @@ export class Battle {
     )
       return { point, error: 'road' }
     const occupied = (v: Point | null) => !!v && distance(v, point) < 25
-    if (
-      this.towers.some(occupied) ||
-      this.custom?.trees.some(occupied) ||
-      this.custom?.ponds.some(occupied) ||
-      (!this.custom && distance(this.road.at(-1)!, point) < 31)
-    )
-      return { point, error: 'space' }
+    if (this.towers.some(occupied)) return { point, error: 'tower' }
+    if (this.custom?.trees.some(occupied) || this.custom?.ponds.some(occupied))
+      return { point, error: 'scenery' }
+    if (!this.custom && distance(this.road.at(-1)!, point) < 31) return { point, error: 'home' }
     if (!this.towers.includes(null)) return { point, error: 'limit' }
     return { point }
   }
@@ -360,6 +358,7 @@ export class Battle {
     const tower = this.towers[index]
     return (
       this.phase === 'fight' &&
+      !this.clash &&
       this.mechanic.available &&
       !!tower &&
       tower.armor < maxArmor &&
@@ -378,6 +377,7 @@ export class Battle {
   get canRemove() {
     return (
       this.phase === 'fight' &&
+      !this.clash &&
       this.ranger.available &&
       !!this.tunnel?.open &&
       !this.sealed &&
@@ -430,13 +430,13 @@ export class Battle {
     return true
   }
   defend() {
-    if (this.phase !== 'fight' || this.wardCooldown > 0) return
+    if (this.phase !== 'fight' || this.clash || this.wardCooldown > 0) return
     this.ward = 5
     this.wardCooldown = this.mode === 'easy' ? 12 : this.mode === 'hard' ? 20 : 16
     for (const tower of this.towers) if (tower) this.effect({ type: 'guard', from: tower, to: tower })
   }
   cast() {
-    if (this.phase !== 'fight' || this.cooldown > 0 || !this.enemies.length) return
+    if (this.phase !== 'fight' || this.clash || this.cooldown > 0 || !this.enemies.length) return
     this.cooldown = this.recharge
     this.stun = 1
     for (const enemy of this.enemies) {
@@ -446,9 +446,9 @@ export class Battle {
     }
     this.check()
   }
-  choose(boon: 'power' | 'range' | 'funds') {
-    if (this.phase !== 'fight' || !this.boonSeconds) return
-    if (boon === 'power') this.strength += 20
+  choose(boon: 'lives' | 'range' | 'funds') {
+    if (this.phase !== 'fight' || this.clash || !this.boonSeconds) return
+    if (boon === 'lives') this.lives += 2
     else if (boon === 'range') this.reach += 12
     else this.funds += 125
     this.boonSeconds = 0
@@ -464,7 +464,7 @@ export class Battle {
     enemy.hp -= amount
     if (enemy.hp <= 0) {
       this.kills++
-      this.funds += enemy.type === 'boss' ? 25 : 4
+      this.funds += killReward(enemy.type)
       if (enemy.digging && !this.tunnel?.open) this.tunnel = undefined
       this.effect({ type: 'reward', from: enemy.view, to: enemy.view, big: enemy.type === 'boss' })
     }
@@ -648,11 +648,37 @@ export class Battle {
       }
     }
   }
+  private defendHome(clash: Clash, dt: number) {
+    const rolling = clash.landed < 3
+    clash.time += dt
+    if (rolling && clash.landed === 3) {
+      const home = this.road.at(-1)!
+      if (clash.result === 'kill') {
+        this.kills++
+        this.funds += clash.reward
+        this.effect({ type: 'reward', from: home, to: home, big: clash.foe === 'boss' })
+      } else if (clash.result === 'repel') {
+        this.effect({ type: 'guard', from: home, to: home })
+      } else {
+        this.lives = clash.foe === 'boss' ? 0 : Math.max(0, this.lives - 1)
+        this.effect({ type: 'leak', from: home, to: home })
+      }
+    }
+    if (clash.time >= clash.duration) {
+      this.clashes.shift()
+      this.check()
+    }
+  }
   tick(dt: number, speed = 1) {
     if (this.phase !== 'fight') return
+    // Freeze the road, cooldowns and boon timer until every arrival is resolved.
+    if (this.clash) {
+      this.defendHome(this.clash, dt / Math.sqrt(speed))
+      return
+    }
     // The player always gets six unpaused seconds, even at triple speed.
     if (this.boonSeconds) {
-      if (this.boonSeconds <= dt / speed + 1e-9) this.choose('power')
+      if (this.boonSeconds <= dt / speed + 1e-9) this.choose('lives')
       else this.boonSeconds -= dt / speed
     }
     this.ward = Math.max(0, this.ward - dt)
@@ -700,9 +726,8 @@ export class Battle {
         this.advance(e, dt)
       }
       if (e.progress >= this.length) {
+        this.clashes.push(new Clash(this.guard, e.type, e.hp + e.shield, this.random))
         e.hp = 0
-        this.lives = e.type === 'boss' ? 0 : Math.max(0, this.lives - 1)
-        this.effect({ type: 'leak', from: e, to: e })
         continue
       }
     }

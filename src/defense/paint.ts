@@ -558,9 +558,10 @@ export function scene(canvas: HTMLCanvasElement, game: Battle, team: string[], s
         range = game.range(tower?.kind ?? kind, tower?.level)
       c.beginPath()
       c.arc(pad.x, pad.y, range, 0, 2 * Math.PI)
-      const invalid = preview && (preview.error || game.funds < weapons[kind].cost)
-      c.fillStyle = invalid ? '#ff42432a' : preview ? '#92ffe848' : '#fdfbea46'
-      c.strokeStyle = invalid ? '#b52232' : preview ? '#076048' : '#446185'
+      const invalid = preview?.error
+      const short = preview && game.funds < weapons[kind].cost
+      c.fillStyle = invalid ? '#ff42432a' : short ? '#ffcd4645' : preview ? '#92ffe848' : '#fdfbea46'
+      c.strokeStyle = invalid ? '#b52232' : short ? '#935419' : preview ? '#076048' : '#446185'
       c.fill()
       c.setLineDash([3, 2])
       c.stroke()
@@ -568,7 +569,7 @@ export function scene(canvas: HTMLCanvasElement, game: Battle, team: string[], s
       c.beginPath()
       c.arc(pad.x, pad.y, 14, 0, 2 * Math.PI)
       c.lineWidth = 2
-      c.strokeStyle = invalid ? '#ff484b' : preview ? '#99ffcc' : '#fff093'
+      c.strokeStyle = invalid ? '#ff484b' : short ? '#ffbc35' : preview ? '#99ffcc' : '#fff093'
       c.stroke()
       c.lineWidth = 1
       if (preview) {

@@ -11,12 +11,24 @@ export function defaultHands(level: number, mirror: boolean): Hands {
 export function laneKeys({ left, right }: Hands) {
   return ('SDF'.slice(3 - left) + 'JKL'.slice(0, right)).split('')
 }
+export const rhythmBpm = (level: number) => 60 + 15 * (level - 1)
+// Round absolute positions only, so fractional beat lengths never accumulate drift.
+export const beatTime = (level: number, beat: number) => Math.round((60000 * beat) / rhythmBpm(level))
+export const beatAt = (level: number, ms: number) =>
+  Math.floor(((Math.floor(ms) + 0.5) * rhythmBpm(level)) / 60000)
+export const countIn = 4
+
 type Beat = { lanes: number[]; hold: number; spacing: number }
-// Two hands trade the lead every eight beats. Colour and key positions stay fixed
-// for a song. Spacing changes the beat pattern without changing scroll velocity.
+// Two hands trade the lead every eight notes. Advanced phrases leave room for
+// a full-beat hold and put selected notes halfway between drum beats.
 export function chart(level: number, seed: number[], hands: Hands): Beat[] {
   const { left, right } = hands
-  const base = 1130 - 78 * level
+  const starts =
+    level === 5
+      ? [0, 1, 2, 3, 5, 6.5, 7.5, 9, 10]
+      : level === 4
+        ? [0, 1, 2.5, 4, 5, 6, 8, 9, 10]
+        : [0, 1, 2, 3, 4, 5, 6, 7, 8]
   // L marks the lead hand, R the other hand, B a chord. When lane
   // counts differ, give the wider hand two of the three lead phrases.
   const lead = left === right ? seed[0] : Number(right > left)
@@ -42,9 +54,12 @@ export function chart(level: number, seed: number[], hands: Hands): Beat[] {
       const position = (count + direction * (j % count) + seed[2 + section] + section) % count
       lanes.push(hand ? left + position : left - 1 - position)
     }
-    const hold = level >= 4 && lanes.length === 1 && i % 8 === (level === 5 ? 3 : 5) ? 540 : 0
-    const swing = level >= 2 ? [0, 1, -1, 0, 0, -1, 1, 0][i % 8] * Math.min(128, level * 30) : 0
-    return { lanes, hold, spacing: base + swing + hold }
+    const j = i % 8
+    const origin = countIn + section * starts[8]
+    const start = beatTime(level, origin + starts[j])
+    const spacing = beatTime(level, origin + starts[j + 1]) - start
+    const hold = starts[j + 1] - starts[j] === 2 ? beatTime(level, origin + starts[j] + 1) - start : 0
+    return { lanes, hold, spacing }
   })
 }
 export function rhythmRound(
@@ -53,19 +68,17 @@ export function rhythmRound(
   hands: Hands,
   song: Beat[],
   pulse: ((i: number, kind: boolean | 'step') => void) | undefined,
-  beep: (note: number) => void,
 ): Round {
   const keys = laneKeys(hands)
   const beat = song[index]
   const travel = 830 - 54 * level,
     late = 300 - 24 * level
-  const at = index ? song[index - 1].spacing - late - song[index - 1].hold : 1480
+  const at = index ? song[index - 1].spacing - late - song[index - 1].hold : beatTime(level, countIn)
   const end = at + beat.hold
   const down = new Set<number>()
   let first = -1,
     last = -1,
-    perfect = true,
-    signalled = false
+    perfect = true
   let verdict: ReturnType<NonNullable<Round['expire']>> | undefined
   const finish = (i: number, correct: boolean, label: string) => {
     if (verdict) return
@@ -92,7 +105,7 @@ export function rhythmRound(
             ? '연결된 별은 양손으로!'
             : '별이 선에 닿을 때 눌러요',
       ),
-    paint: (p, time) => {
+    paint: (p, time, _over, flash = 0) => {
       const count = keys.length,
         w = Math.min((p.w - 24) / count, count === 2 ? 174 : 121),
         h = p.room
@@ -115,6 +128,13 @@ export function rhythmRound(
         )
         for (let j = 0; j < 4; j++) p.fill(cx - w / 2 + 4, top + h * (0.09 + 0.15 * j), w - 8, 1, '#ffffff28')
         p.fill(cx - w / 2 + 2, line - 4, w - 4, 8, active ? teal : gold)
+        if (flash > 0) {
+          const alpha = Math.round(220 * flash)
+            .toString(16)
+            .padStart(2, '0')
+          p.fill(cx - w / 2 + 2, line - 8, w - 4, 16, '#fff29b' + alpha)
+          p.fill(cx - w / 2 + 2, line - 3, w - 4, 6, '#ffffff' + alpha)
+        }
         p.box(cx, p.y + h * 0.37, w - 7, h * 0.19, active ? (verdict?.correct === false ? pink : teal) : tone)
         p.text(keys[i], cx, p.y + h * 0.37, 22, ink, w - 10)
         p.zone(cx, p.y, w, h, i)
@@ -166,13 +186,7 @@ export function rhythmRound(
         else finish(i, false, '조금 더 길게!')
       }
     },
-    tick: (time) => {
-      if (!signalled && time >= at) {
-        signalled = true
-        beep([0, 4, 7, 12, 7, 4, 9, 7][index % 8])
-      }
-      complete(time)
-    },
+    tick: complete,
     expire: () =>
       verdict ?? {
         correct: false,
